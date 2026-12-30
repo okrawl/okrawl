@@ -1,0 +1,16 @@
+{
+  "network": "xlayer",
+  "chainId": 196,
+  "token": "0x995d04b41e7c5a8ba0c8b19d2201dee936b16e75",
+  "registry": "0x5bf0C39A88bEcf988DE88cC23Ecd77c40643Ab23",
+  "distributor": "0xb5323DF0F77Ab616ba794e3be460743257233E78",
+  "verifier": "0x05732Dbe81Bc649451E928b414CC0BA4Df9F03f2",
+  "startBlock": 79887729,
+  "owner": "0x3b0c71040dE59f8FAde4595ffa4897AE918AaAd1",
+  "operator": "0x4Aa53e51aadF05331d7aCE0B0F54B9A3D18aF09c",
+  "spawnCost": "1000000000000000000000000",
+  "burnBps": "10000",
+  "exitDelay": "0",
+  "maxPerEpoch": "5000000000000000000",
+  "deployedAt": "2026-12-30T18:53:00.961Z"
+}

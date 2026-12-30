@@ -1,0 +1,25 @@
+# Data and training outputs (never committed)
+data/
+runs/
+
+# Python
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+
+# Node / Hardhat
+node_modules/
+contracts/artifacts/
+contracts/cache/
+contracts/deployments/localhost.json
+
+# Secrets: keys live only in the server's environment file
+.env
+.env.*
+*.env
+!deploy/okrawl.env.example
+*.key
+*.pem
+secrets/
+

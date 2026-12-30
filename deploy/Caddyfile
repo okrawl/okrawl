@@ -1,0 +1,35 @@
+# okrawl.fun → the live site and its API, both served from this VPS.
+# Caddy obtains and renews the HTTPS certificates itself once DNS points here.
+okrawl.fun {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+
+	# live stream (SSE): deliver immediately, without buffering
+	handle /api/stream {
+		reverse_proxy 127.0.0.1:8080 {
+			flush_interval -1
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# the site's static files
+	handle {
+		root * /opt/okrawl/web
+		@longcache path /fonts/* /vendor/*
+		header @longcache Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} {path}.html
+		file_server
+	}
+}
+
+www.okrawl.fun {
+	redir https://okrawl.fun{uri} permanent
+}

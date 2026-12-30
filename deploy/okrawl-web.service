@@ -1,0 +1,20 @@
+[Unit]
+Description=OKrawl live site API
+After=network-online.target
+
+[Service]
+User=okrawl
+Group=okrawl
+WorkingDirectory=/opt/okrawl
+EnvironmentFile=/etc/okrawl.env
+# listens on localhost only; Caddy (HTTPS) serves it at okrawl.fun/api
+ExecStart=/opt/okrawl/.venv/bin/python -m crawler serve --host 127.0.0.1 --port 8080
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/okrawl
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

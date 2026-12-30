@@ -1,0 +1,391 @@
+"""Live site server: opens the crawlers' database READ-ONLY and serves a JSON API and a live stream (SSE).
+
+    python -m crawler serve --port 8080
+
+Runs on the same machine as the crawlers, on the same data folder. It never writes to the database, so it can face
+the public internet (put a reverse proxy with HTTPS in front of it).
+"""
+from __future__ import annotations
+
+import json
+import mimetypes
+import sqlite3
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+# The model ladder: training tokens needed per model (same as the README).
+MODEL_LADDER = [
+    {"name": "OKrawl-1", "params": "42M", "tokens_needed": 100_000_000},
+    {"name": "OKrawl-2", "params": "125M", "tokens_needed": 1_000_000_000},
+    {"name": "OKrawl-3", "params": "350M", "tokens_needed": 4_000_000_000},
+    {"name": "OKrawl-4", "params": "1B", "tokens_needed": 10_000_000_000},
+]
+
+PUBLIC_OUTCOMES = ("kept", "offtopic", "duplicate", "near_duplicate", "thin", "error", "robots")
+
+
+def _short_owner(addr: str | None) -> str | None:
+    if not addr:
+        return None
+    return addr if len(addr) < 12 else f"{addr[:6]}…{addr[-4:]}"
+
+
+class ReadOnlyDB:
+    """A separate read-only connection per thread. WAL lets it read while the crawlers write."""
+
+    def __init__(self, path: Path, hidden: tuple[str, ...] = (), registry: str | None = None):
+        self.path = path
+        # daily reward files (written by `crawler chain daily`); only this registry's network counts
+        self.rewards_dir = path.parent / "rewards"
+        self.registry = registry
+        # crawler ids left off the public site (e.g. a testnet rehearsal crawler); their data still counts in totals
+        self.hidden = tuple(hidden)
+        self._local = threading.local()
+
+    def _not_hidden(self, col: str) -> tuple[str, tuple]:
+        if not self.hidden:
+            return "", ()
+        return f" AND {col} NOT IN ({','.join('?' * len(self.hidden))})", self.hidden
+
+    def conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "c", None)
+        if c is None:
+            c = sqlite3.connect(f"file:{self.path}?mode=ro", uri=True, check_same_thread=False)
+            c.row_factory = sqlite3.Row
+            self._local.c = c
+        return c
+
+    def q(self, sql: str, params=()) -> list[sqlite3.Row]:
+        return self.conn().execute(sql, params).fetchall()
+
+    # ---- API data ----
+    _stats_cache: tuple[float, dict] | None = None
+    _rewards_cache: tuple[float, dict] | None = None
+
+    def rewards(self) -> dict:
+        """OKB earned by each registered crawler since it started, summed over every posted day. Claiming does not
+        change it: it is what a crawler earned, not what is still waiting. Cached for 60 s."""
+        now = time.time()
+        if self._rewards_cache and now - self._rewards_cache[0] < 60:
+            return self._rewards_cache[1]
+        per: dict[int, int] = {}
+        days: dict[int, list] = {}
+        total, posted = 0, 0
+        for f in reward_files(self.rewards_dir, self.registry):
+            data = f[1]
+            if not data.get("posted_tx"):  # computed but never posted on chain: nobody can claim it
+                continue
+            posted += 1
+            for c in data.get("crawlers", []):
+                amt = int(c.get("reward", "0"))
+                per[c["crawler_id"]] = per.get(c["crawler_id"], 0) + amt
+                days.setdefault(c["crawler_id"], []).append(
+                    {"day": data["day"], "tokens": c.get("tokens", 0), "reward": str(amt)})
+            total += int(data.get("total", "0"))
+        out = {"per": per, "days": days, "total": total, "posted_days": posted}
+        self._rewards_cache = (now, out)
+        return out
+
+
+    def stats(self) -> dict:
+        """Totals and the leaderboard. Every open page asks for it, so one answer is shared for 2 s."""
+        now = time.time()
+        if self._stats_cache and now - self._stats_cache[0] < 2:
+            return self._stats_cache[1]
+        out = self._stats(now)
+        self._stats_cache = (now, out)
+        return out
+
+    def _stats(self, now: float) -> dict:
+        one = lambda s, p=(): self.q(s, p)[0][0]
+        rw = self.rewards()
+        tokens = one("SELECT COALESCE(SUM(est_tokens),0) FROM documents")
+        outcomes = {r[0]: r[1] for r in self.q("SELECT outcome, COUNT(*) FROM events GROUP BY outcome")}
+        crawlers = []
+        hid, hid_p = self._not_hidden("c.id")
+        rows = self.q(
+            "SELECT c.id, c.name, c.owner, c.status, c.current_url, c.current_since, c.created_at, c.chain_id, "
+            "(SELECT COUNT(*) FROM events e WHERE e.crawler_id=c.id) AS pages, "
+            "(SELECT COUNT(*) FROM documents d WHERE d.crawler_id=c.id) AS docs, "
+            "(SELECT COALESCE(SUM(est_tokens),0) FROM documents d WHERE d.crawler_id=c.id) AS tokens "
+            f"FROM crawlers c WHERE 1=1{hid} ORDER BY tokens DESC, pages DESC", hid_p
+        )
+        for r in rows:
+            crawlers.append({
+                "id": r["id"], "name": r["name"], "owner": _short_owner(r["owner"]), "status": r["status"],
+                "team": r["chain_id"] is None,  # started from the server config, never on chain: earns nothing
+                # OKB (wei, as a string) earned since it started; never goes down when the owner claims
+                "earned": None if r["chain_id"] is None else str(rw["per"].get(r["chain_id"], 0)),
+                "chain_id": r["chain_id"],
+                "current_url": r["current_url"] if r["status"] == "running" else None,
+                "pages": r["pages"], "docs": r["docs"], "tokens": r["tokens"],
+                "share": round(r["tokens"] / tokens, 4) if tokens else 0.0,
+            })
+        models = []
+        for m in MODEL_LADDER:
+            models.append({**m, "progress": round(min(1.0, tokens / m["tokens_needed"]), 4)})
+        return {
+            "pages_read": one("SELECT COUNT(*) FROM events"),
+            "docs_kept": one("SELECT COUNT(*) FROM documents"),
+            "dataset_tokens": tokens,
+            "domains": one("SELECT COUNT(DISTINCT domain) FROM documents"),
+            "queued": one("SELECT COUNT(*) FROM frontier WHERE state='queued'"),
+            "crawlers_awake": sum(1 for c in crawlers if c["status"] == "running"),
+            "pages_per_min": round(one("SELECT COUNT(*) FROM events WHERE ts > ?", (now - 600,)) / 10, 1),
+            "outcomes": {k: outcomes.get(k, 0) for k in PUBLIC_OUTCOMES},
+            "crawlers": crawlers,
+            "rewards": {"earned": str(rw["total"]), "days": rw["posted_days"]},
+            "models": models,
+            "updated_at": now,
+        }
+
+    def events(self, after: int = 0, limit: int = 60) -> list[dict]:
+        limit = max(1, min(limit, 200))
+        cols = ("e.id, e.ts, e.crawler_id, c.name, e.url, e.outcome, e.relevance, e.est_tokens, "
+                "e.title, e.excerpt, e.terms")
+        hid, hid_p = self._not_hidden("e.crawler_id")
+        if after:
+            rows = self.q(
+                f"SELECT {cols} FROM events e LEFT JOIN crawlers c ON c.id=e.crawler_id WHERE e.id > ?{hid} "
+                "ORDER BY e.id LIMIT ?", (after, *hid_p, limit))
+        else:  # first load: the latest N events, oldest first
+            rows = self.q(
+                f"SELECT * FROM (SELECT {cols} FROM events e LEFT JOIN crawlers c ON c.id=e.crawler_id WHERE 1=1{hid} "
+                "ORDER BY e.id DESC LIMIT ?) ORDER BY id", (*hid_p, limit))
+        return [{
+            "id": r["id"], "ts": r["ts"], "crawler": r["crawler_id"], "name": r["name"] or r["crawler_id"],
+            "url": r["url"], "outcome": r["outcome"],
+            "relevance": None if r["relevance"] is None else round(r["relevance"], 2),
+            "tokens": r["est_tokens"],
+            "title": r["title"], "excerpt": r["excerpt"],
+            "terms": json.loads(r["terms"]) if r["terms"] else [],
+        } for r in rows]
+
+    _graph_cache: tuple[float, dict] | None = None
+
+    def graph(self, max_nodes: int = 300, top_nodes: int = 56) -> dict:
+        """Network map: the sites with the most kept text (nodes) and the site that first led to each one (edges).
+        Seed sites link to the hub. The first `top_nodes` (tier 0) make up the first view; the rest (tier 1) appear
+        as a visitor zooms in. A heavy query, so it is cached for 20 s; everyone sees the same map."""
+        now = time.time()
+        if self._graph_cache and now - self._graph_cache[0] < 20:
+            return self._graph_cache[1]
+        from urllib.parse import urlparse
+        pages = {r[0]: r[1] for r in self.q(
+            "SELECT domain, COUNT(*) FROM frontier WHERE state IN ('done','failed','skipped') GROUP BY domain")}
+        docs = {r[0]: (r[1], r[2]) for r in self.q(
+            "SELECT domain, COUNT(*), COALESCE(SUM(est_tokens),0) FROM documents GROUP BY domain")}
+        top = sorted(pages, key=lambda d: (-docs.get(d, (0, 0))[1], -pages[d]))[:max_nodes]
+        keep = set(top)
+        seeds = {r[0] for r in self.q("SELECT DISTINCT domain FROM frontier WHERE source='seed'")}
+        edges, seen = [], set()
+        for dom, src in self.q("SELECT domain, MIN(source) FROM frontier WHERE source IS NOT NULL AND source != 'seed' "
+                               "GROUP BY domain"):
+            sd = urlparse(src).netloc.lower()
+            if dom in keep and sd in keep and sd != dom and (sd, dom) not in seen:
+                seen.add((sd, dom)); edges.append([sd, dom])
+        linked = {b for _, b in edges}
+        for d in top:  # seed sites and sites with no known parent link to the hub
+            if d in seeds or d not in linked:
+                edges.append(["", d])
+        out = {"hub": "", "nodes": [{"id": d, "pages": pages[d], "docs": docs.get(d, (0, 0))[0],
+                                      "tokens": docs.get(d, (0, 0))[1], "tier": 0 if i < top_nodes else 1}
+                                     for i, d in enumerate(top)],
+               "edges": edges, "updated_at": now}
+        self._graph_cache = (now, out)
+        return out
+
+    def owner_crawlers(self, address: str) -> list[dict]:
+        """Crawlers a wallet started on chain and their contributions (for the Run a crawler page)."""
+        rows = self.q(
+            "SELECT c.id, c.chain_id, c.name, c.status, c.stopped_at, c.created_at, "
+            "(SELECT COUNT(*) FROM events e WHERE e.crawler_id=c.id) AS pages, "
+            "(SELECT COUNT(*) FROM documents d WHERE d.crawler_id=c.id) AS docs, "
+            "(SELECT COALESCE(SUM(est_tokens),0) FROM documents d WHERE d.crawler_id=c.id) AS tokens "
+            "FROM crawlers c WHERE c.chain_id IS NOT NULL AND lower(c.owner)=lower(?) ORDER BY c.chain_id", (address,))
+        per = self.rewards()["per"]
+        return [{"id": r["chain_id"], "page_id": r["id"], "name": r["name"],
+                 "status": "stopped" if r["stopped_at"] else r["status"],
+                 "pages": r["pages"], "docs": r["docs"], "tokens": r["tokens"], "since": r["created_at"],
+                 "earned": str(per.get(r["chain_id"], 0))} for r in rows]
+
+    def crawler(self, cid: str) -> dict | None:
+        """One crawler's page: totals, how its pages turned out, the sites it read and what it kept lately."""
+        s = self.stats()
+        c = next((c for c in s["crawlers"] if c["id"] == cid), None)
+        if c is None:
+            return None
+        one = lambda sql: self.q(sql, (cid,))[0]
+        row = one("SELECT created_at, stopped_at FROM crawlers WHERE id=?")
+        c["since"] = row["created_at"]
+        c["stopped_at"] = row["stopped_at"]
+        span = one("SELECT MIN(ts), MAX(ts) FROM events WHERE crawler_id=?")
+        c["first_page"], c["last_page"] = span[0], span[1]
+        out = {r[0]: r[1] for r in self.q("SELECT outcome, COUNT(*) FROM events WHERE crawler_id=? GROUP BY outcome",
+                                          (cid,))}
+        c["outcomes"] = {k: out.get(k, 0) for k in PUBLIC_OUTCOMES}
+        # sites opened: the host part of every page it read
+        c["sites_read"] = one(
+            "SELECT COUNT(DISTINCT lower(CASE WHEN instr(h, '/') > 0 THEN substr(h, 1, instr(h, '/') - 1) ELSE h END)) "
+            "FROM (SELECT substr(url, instr(url, '://') + 3) AS h FROM events WHERE crawler_id=?)")[0]
+        c["sites_kept"] = one("SELECT COUNT(DISTINCT domain) FROM documents WHERE crawler_id=?")[0]
+        c["top_sites"] = [{"domain": r[0], "docs": r[1], "tokens": r[2]} for r in self.q(
+            "SELECT domain, COUNT(*), COALESCE(SUM(est_tokens),0) AS t FROM documents WHERE crawler_id=? "
+            "GROUP BY domain ORDER BY t DESC LIMIT 12", (cid,))]
+        recent = self.q(
+            "SELECT url, title, est_tokens, relevance, fetched_at FROM documents WHERE crawler_id=? "
+            "ORDER BY id DESC LIMIT 25", (cid,))
+        c["recent_docs"] = [{"url": r["url"], "title": r["title"], "tokens": r["est_tokens"],
+                             "relevance": round(r["relevance"], 2), "ts": r["fetched_at"]} for r in recent]
+        c["rank"] = 1 + [x["id"] for x in s["crawlers"]].index(cid)
+        c["crawlers"] = len(s["crawlers"])
+        c["reward_days"] = [] if c["team"] else list(reversed(self.rewards()["days"].get(c["chain_id"], [])))[:60]
+        return c
+
+
+def reward_files(rewards_dir: Path, registry: str | None = None) -> list[tuple[Path, dict]]:
+    """Every daily reward file, oldest first. With `registry`, only files made for that CrawlerRegistry, so files
+    left over from a testnet rehearsal never show up on mainnet."""
+    out = []
+    for f in sorted(rewards_dir.glob("*.json")) if rewards_dir.is_dir() else []:
+        try:
+            data = json.loads(f.read_text())
+        except (OSError, ValueError):
+            continue
+        if registry and str(data.get("registry", "")).lower() != registry.lower():
+            continue
+        out.append((f, data))
+    return out
+
+
+def claims_for(rewards_dir: Path, address: str, registry: str | None = None) -> dict:
+    """Daily shares and proofs an owner can claim from RewardDistributor."""
+    import re
+    if not re.fullmatch(r"0x[0-9a-fA-F]{40}", address):
+        return {"error": "invalid address", "claims": []}
+    out = []
+    for _, data in reward_files(rewards_dir, registry):
+        for acct, c in data.get("claims", {}).items():
+            if acct.lower() == address.lower():
+                out.append({"epoch": data["epoch"], "day": data["day"], "amount": c["amount"], "proof": c["proof"]})
+    return {"address": address, "claims": out}
+
+
+def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] = ()):
+    web_root = web_dir.resolve()
+    rewards_dir = db.path.parent / "rewards"
+    allowed = {o.rstrip("/") for o in allow_origins}
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "OKrawl/0.1"
+
+        def log_message(self, *a):  # quiet
+            pass
+
+        def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None):
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self._cors()
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _cors(self):
+            """When the site is on another domain (e.g. a site hosted elsewhere calling this API), allow only that origin."""
+            origin = self.headers.get("Origin")
+            if origin and origin.rstrip("/") in allowed:
+                self.send_header("Access-Control-Allow-Origin", origin)
+                self.send_header("Vary", "Origin")
+
+        def _json(self, obj, code=200):
+            self._send(code, json.dumps(obj, ensure_ascii=False).encode(), "application/json; charset=utf-8",
+                       {"Cache-Control": "no-store"})
+
+        def do_GET(self):
+            u = urlparse(self.path)
+            qs = parse_qs(u.query)
+            try:
+                if u.path == "/api/stats":
+                    return self._json(db.stats())
+                if u.path == "/api/events":
+                    after = int(qs.get("after", ["0"])[0] or 0)
+                    limit = int(qs.get("limit", ["60"])[0] or 60)
+                    return self._json(db.events(after, limit))
+                if u.path == "/api/graph":
+                    return self._json(db.graph())
+                if u.path.startswith("/api/owner/"):
+                    import re as _re
+                    addr = u.path.rsplit("/", 1)[-1]
+                    if not _re.fullmatch(r"0x[0-9a-fA-F]{40}", addr):
+                        return self._json({"error": "invalid address"}, 400)
+                    return self._json({"address": addr, "crawlers": db.owner_crawlers(addr)})
+                if u.path.startswith("/api/claims/"):
+                    return self._json(claims_for(rewards_dir, u.path.rsplit("/", 1)[-1], db.registry))
+                if u.path.startswith("/api/crawlers/"):
+                    c = db.crawler(u.path.rsplit("/", 1)[-1])
+                    return self._json(c) if c else self._json({"error": "not found"}, 404)
+                if u.path == "/api/stream":
+                    # continue from `after` when given (0 included); otherwise send only new events
+                    return self._stream(int(qs["after"][0] or 0) if "after" in qs else None)
+                if u.path.startswith("/api/"):
+                    return self._json({"error": "not found"}, 404)
+                return self._static(u.path)
+            except (sqlite3.OperationalError, ValueError) as e:
+                return self._json({"error": "unavailable"}, 503)
+
+        def _static(self, path: str):
+            rel = "index.html" if path in ("", "/") else path.lstrip("/")
+            target = (web_root / rel).resolve()
+            if web_root not in target.parents and target != web_root / "index.html":
+                return self._send(404, b"not found", "text/plain")
+            if not target.is_file():
+                return self._send(404, b"not found", "text/plain")
+            ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+            if ctype.startswith("text/") or ctype in ("application/javascript", "image/svg+xml"):
+                ctype += "; charset=utf-8"
+            cache = "no-cache" if target.suffix == ".html" else "public, max-age=86400"
+            self._send(200, target.read_bytes(), ctype, {"Cache-Control": cache})
+
+        def _stream(self, after: int | None):
+            """Server-Sent Events: pushes new events at once and stats every 5 s."""
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Accel-Buffering", "no")  # stop nginx from buffering
+            self._cors()
+            self.end_headers()
+            last = after if after is not None else db.q("SELECT COALESCE(MAX(id),0) FROM events")[0][0]
+            last_stats = time.time()  # first stats after 5 s; the page already loaded /api/stats
+            try:
+                while True:
+                    evs = db.events(last, 100)
+                    for e in evs:
+                        self.wfile.write(f"event: page\ndata: {json.dumps(e, ensure_ascii=False)}\n\n".encode())
+                        last = e["id"]
+                    if time.time() - last_stats > 5:
+                        self.wfile.write(f"event: stats\ndata: {json.dumps(db.stats(), ensure_ascii=False)}\n\n".encode())
+                        last_stats = time.time()
+                    self.wfile.flush()
+                    time.sleep(1.0)
+            except (BrokenPipeError, ConnectionResetError):
+                return
+
+    return Handler
+
+
+def serve(db_path: Path, host: str = "127.0.0.1", port: int = 8080, web_dir: Path = WEB_DIR,
+          allow_origins: tuple[str, ...] = (), hidden_crawlers: tuple[str, ...] = (),
+          registry: str | None = None) -> ThreadingHTTPServer:
+    db = ReadOnlyDB(db_path, hidden_crawlers, registry)
+    srv = ThreadingHTTPServer((host, port), make_handler(db, web_dir, allow_origins))
+    srv.daemon_threads = True
+    return srv

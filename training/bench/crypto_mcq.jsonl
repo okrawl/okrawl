@@ -1,0 +1,40 @@
+{"q": "What is the maximum number of bitcoins that will ever exist?", "choices": ["21 million", "18 million", "100 million", "There is no limit"], "answer": 0}
+{"q": "What consensus mechanism does Bitcoin use?", "choices": ["Proof of work", "Proof of stake", "Proof of authority", "Delegated proof of stake"], "answer": 0}
+{"q": "What is the smallest unit of bitcoin called?", "choices": ["Satoshi", "Wei", "Gwei", "Lamport"], "answer": 0}
+{"q": "About how often is a new Bitcoin block produced on average?", "choices": ["Every 10 minutes", "Every 12 seconds", "Every hour", "Every day"], "answer": 0}
+{"q": "What happens to the Bitcoin block reward at each halving?", "choices": ["It is cut in half", "It doubles", "It stays the same", "It goes to zero"], "answer": 0}
+{"q": "What is the smallest unit of ether called?", "choices": ["Wei", "Satoshi", "Lamport", "Planck"], "answer": 0}
+{"q": "What does gas measure on Ethereum?", "choices": ["The computation a transaction uses", "The number of validators online", "The size of the token supply", "The price of ether in dollars"], "answer": 0}
+{"q": "Which language is most often used to write Ethereum smart contracts?", "choices": ["Solidity", "COBOL", "Haskell", "Fortran"], "answer": 0}
+{"q": "Which token standard is used for fungible tokens on Ethereum?", "choices": ["ERC-20", "ERC-721", "BIP-39", "SPL-404"], "answer": 0}
+{"q": "Which token standard is used for non-fungible tokens on Ethereum?", "choices": ["ERC-721", "ERC-20", "ERC-4337", "BIP-32"], "answer": 0}
+{"q": "What did EIP-1559 introduce on Ethereum?", "choices": ["A base fee that is burned", "Proof of work mining", "A fixed supply cap", "Private transactions"], "answer": 0}
+{"q": "In proof of stake, what can happen to a validator that signs two conflicting blocks?", "choices": ["Its stake is slashed", "It receives a bonus", "It becomes a miner", "Its address is renamed"], "answer": 0}
+{"q": "What is a seed phrase used for?", "choices": ["Restoring a wallet's private keys", "Paying transaction fees", "Naming a token", "Voting in a DAO"], "answer": 0}
+{"q": "Which standard defines the word list used for most seed phrases?", "choices": ["BIP-39", "ERC-20", "EIP-1559", "RFC-1149"], "answer": 0}
+{"q": "Who should know the private key of a self-custody wallet?", "choices": ["Only the owner", "The wallet's developers", "Any validator", "The exchange support team"], "answer": 0}
+{"q": "What is a rollup?", "choices": ["A layer 2 that executes transactions off chain and posts data to layer 1", "A token that rebases every day", "A type of hardware wallet", "A way to mine bitcoin faster"], "answer": 0}
+{"q": "How does an optimistic rollup catch invalid state?", "choices": ["Fraud proofs during a challenge period", "Validity proofs for every batch", "Asking users to vote", "It cannot catch invalid state"], "answer": 0}
+{"q": "How does a zk-rollup prove its state is correct?", "choices": ["Validity proofs", "Fraud proofs", "Social consensus", "Proof of work"], "answer": 0}
+{"q": "Why do withdrawals from optimistic rollups to layer 1 usually take about a week?", "choices": ["They wait for the fraud proof challenge period", "Validators are offline on weekends", "Bridges only open once a week", "Tokens must be mined first"], "answer": 0}
+{"q": "What does an automated market maker use to set prices?", "choices": ["A formula based on the pool's reserves", "An order book run by a broker", "A price set by the token team", "A daily auction"], "answer": 0}
+{"q": "What formula does a constant product market maker keep fixed?", "choices": ["x * y = k", "x + y = k", "x / y = k", "x - y = k"], "answer": 0}
+{"q": "What is impermanent loss?", "choices": ["The value a liquidity provider loses versus just holding when prices move", "A fee charged for failed transactions", "Tokens lost after sending to a wrong address", "A loss from a hacked bridge"], "answer": 0}
+{"q": "What is slippage in a swap?", "choices": ["The difference between the expected and executed price", "The fee paid to validators", "The time a block takes to finalize", "The tax on token transfers"], "answer": 0}
+{"q": "What is a flash loan?", "choices": ["A loan borrowed and repaid within one transaction", "A loan with a one year term", "A loan backed by a credit score", "A loan paid out in cash"], "answer": 0}
+{"q": "What happens to an undercollateralized loan in a lending protocol?", "choices": ["It can be liquidated", "It is forgiven", "It is converted to an NFT", "It earns extra interest"], "answer": 0}
+{"q": "What does an oracle do for a smart contract?", "choices": ["Brings outside data such as prices on chain", "Mines new blocks", "Stores private keys", "Compresses transactions"], "answer": 0}
+{"q": "What is a stablecoin designed to do?", "choices": ["Keep a steady value, often one dollar", "Double in value each year", "Pay the highest staking yield", "Replace gas fees"], "answer": 0}
+{"q": "What is MEV?", "choices": ["Value extracted by reordering, adding or removing transactions in a block", "A type of hardware wallet", "The maximum supply of a token", "A wallet recovery method"], "answer": 0}
+{"q": "What is a sandwich attack?", "choices": ["Placing trades just before and after a victim's swap", "Splitting a token into two chains", "Sending dust to many wallets", "Guessing a seed phrase"], "answer": 0}
+{"q": "What is a multisig wallet?", "choices": ["A wallet that needs several signatures to send funds", "A wallet that holds many tokens", "A wallet with a long password", "A wallet that only works on one chain"], "answer": 0}
+{"q": "What is a DAO?", "choices": ["An organization governed by token holders through on-chain votes", "A centralized exchange", "A type of mining hardware", "A private blockchain for banks"], "answer": 0}
+{"q": "What is a reentrancy bug?", "choices": ["A contract being called again before its first call finishes", "A transaction sent twice by mistake", "A wallet losing internet connection", "A block being mined twice"], "answer": 0}
+{"q": "What does a Merkle root let you prove?", "choices": ["That an item is part of a set using a short proof", "Who owns a private key", "The future price of a token", "That a contract has no bugs"], "answer": 0}
+{"q": "What does a hash function produce from its input?", "choices": ["A fixed-size digest", "A longer copy of the input", "A private key", "A new block"], "answer": 0}
+{"q": "Which hash function does Bitcoin use for proof of work?", "choices": ["SHA-256", "Keccak-256", "MD5", "Blake3"], "answer": 0}
+{"q": "Which hash function is used for Ethereum addresses?", "choices": ["Keccak-256", "SHA-1", "MD5", "CRC32"], "answer": 0}
+{"q": "Why are post-quantum signatures being added to blockchains?", "choices": ["Large quantum computers could break today's elliptic curve signatures", "They make transactions free", "They remove the need for wallets", "They increase the token supply"], "answer": 0}
+{"q": "What is a bridge in crypto?", "choices": ["A system that moves assets or messages between chains", "A loan between two wallets", "A tool for mining", "A type of stablecoin"], "answer": 0}
+{"q": "What does burning a token mean?", "choices": ["Sending it to an address no one can spend from", "Selling it on an exchange", "Staking it for rewards", "Splitting it into smaller units"], "answer": 0}
+{"q": "What is a nonce in an Ethereum account?", "choices": ["A counter of transactions sent from the account", "The account's balance", "The account's private key", "The block reward"], "answer": 0}

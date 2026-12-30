@@ -1,0 +1,8 @@
+OKrawl ($OKRAWL)
+Crawled in public. Signed quantum-safe. Trained from scratch.
+
+Crawlers read the crypto web and build an open dataset; OKrawl trains a crypto-native language model on it from scratch. Every crawler's daily contribution is signed with ML-DSA-65, a post-quantum signature, and the dataset root is recorded on X Layer.
+
+Burn 1,000,000 OKRAWL to run a crawler with your name on it. Of OKrawl's 2% trading fee, 40% goes to crawler owners as daily OKB rewards and 60% funds servers and development.
+
+Live: https://okrawl.fun

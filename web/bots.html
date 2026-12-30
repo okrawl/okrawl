@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Run a crawler · OKrawl</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Crawled in public. Signed quantum-safe. Trained from scratch. Burn 1,000,000 OKRAWL to start a crawler with your name on it, and claim your share of daily rewards in OKB.">
+<!-- Network and contract settings. Until the token and contracts are filled in, the page shows a "coming soon" state:
+     no wallet, no simulated balances or rewards. -->
+<meta name="okrawl-api" content="">
+<meta name="okrawl-chain-id" content="196">
+<meta name="okrawl-chain-name" content="X Layer">
+<meta name="okrawl-rpc" content="https://rpc.xlayer.tech">
+<meta name="okrawl-explorer" content="https://web3.okx.com/explorer/x-layer">
+<meta name="okrawl-token" content="0x995d04b41e7c5a8ba0c8b19d2201dee936b16e75">
+<meta name="okrawl-registry" content="0x5bf0C39A88bEcf988DE88cC23Ecd77c40643Ab23">
+<meta name="okrawl-distributor" content="0xb5323DF0F77Ab616ba794e3be460743257233E78">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<style>
+@font-face{font-family:"Space Grotesk";font-weight:400;font-display:swap;src:url(fonts/space-grotesk-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-display:swap;src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2")}
+:root{--black:#000;--white:#fff;--grey-1:#1C1C1C;--grey-2:#3A3A3A;--grey-3:#8E8E8E;--grey-4:#C4C4C4;--pad:clamp(20px,4vw,56px)}
+*{box-sizing:border-box;min-width:0}
+html{background:var(--black);color:var(--white)}
+body{margin:0;font-family:"Space Grotesk",system-ui,sans-serif;font-size:16px;line-height:1.5;font-feature-settings:"tnum" 1;overflow-x:clip}
+a{color:var(--white);text-underline-offset:3px}
+a:hover{color:var(--grey-4)}
+:focus-visible{outline:2px solid var(--white);outline-offset:3px}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.02em}
+.wrap{max-width:1240px;margin:0 auto;padding:0 var(--pad)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+button{font:inherit;cursor:pointer}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<style>
+.top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--grey-1)}
+.brand{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700;letter-spacing:-0.02em;text-decoration:none;color:var(--white)}
+.brand .rest{color:var(--grey-3)}
+.nav{display:flex;gap:22px;margin-left:auto;align-items:center;flex-wrap:wrap}
+.nav a{color:var(--grey-3);text-decoration:none}
+.nav a[aria-current=page]{color:var(--white)}
+.wallet-btn{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--white);background:var(--white);color:var(--black);font-weight:500}
+.wallet-btn.connected{background:transparent;color:var(--white);border-color:var(--grey-2)}
+.notice{margin-top:16px;padding:12px 16px;border:1px solid var(--grey-2);color:var(--grey-4);font-size:15px}
+.notice[hidden]{display:none}
+</style>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="index.html" aria-label="OKrawl live page">
+      <svg width="40" height="36" viewBox="6 23 108 96" aria-hidden="true"><use href="#bot"/></svg>
+      <span>OK<span class="rest">rawl</span></span>
+    </a>
+    <nav class="nav" aria-label="Main">
+      <a href="index.html">Live</a>
+      <a href="bots.html" aria-current="page">Run a crawler</a>
+      <button class="wallet-btn" id="wallet-btn" type="button">Connect wallet</button>
+    </nav>
+  </header>
+  <div class="notice" id="notice" role="alert" hidden></div>
+</div>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:56px;padding:56px 0 48px;align-items:start}
+.hero h1{font-size:clamp(36px,5vw,64px);line-height:1.02}
+.hero .lead{margin:18px 0 0;color:var(--grey-3);font-size:18px;max-width:56ch}
+.card{margin-top:36px;border:1px solid var(--grey-2);padding:28px}
+.steps{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 22px;padding:0;list-style:none;font-size:14px;color:var(--grey-3)}
+.steps li{display:flex;align-items:center;gap:8px}
+.steps li span{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--grey-2);font-size:13px}
+.steps li.done span{background:var(--white);color:var(--black);border-color:var(--white)}
+.steps li.now{color:var(--white)}
+.steps li.now span{border-color:var(--white)}
+label.field{display:block;font-weight:500;margin-bottom:8px}
+.name-row{display:flex;align-items:stretch;border:1px solid var(--grey-2);background:var(--grey-1)}
+.name-row:focus-within{border-color:var(--white)}
+.name-row span{display:flex;align-items:center;padding:0 0 0 14px;color:var(--grey-3);font-size:18px}
+.name-row input{flex:1;min-height:52px;padding:0 14px 0 2px;border:0;background:transparent;color:var(--white);font:500 18px "Space Grotesk",sans-serif;outline:none}
+.hint{margin:8px 0 0;font-size:14px;color:var(--grey-3);min-height:21px}
+.hint.ok{color:var(--white)}
+.hint.bad{color:var(--grey-4)}
+.hint.bad::before{content:"× "}
+.hint.ok::before{content:"✓ "}
+.costline{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:22px;padding-top:18px;border-top:1px solid var(--grey-1);font-size:15px;color:var(--grey-3)}
+.costline b{color:var(--white);font-weight:500}
+.confirm{display:flex;gap:12px;align-items:flex-start;margin-top:18px;font-size:15px;color:var(--grey-4)}
+.confirm input{width:20px;height:20px;margin:2px 0 0;accent-color:#fff;flex:none}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:22px}
+.btn{min-height:48px;padding:0 22px;border-radius:999px;border:1px solid var(--white);background:var(--white);color:var(--black);font-weight:500}
+.btn.ghost{background:transparent;color:var(--white);border-color:var(--grey-2)}
+.btn:disabled{background:var(--grey-1);border-color:var(--grey-1);color:var(--grey-3);cursor:not-allowed}
+.status{margin-top:16px;font-size:15px;color:var(--grey-4);min-height:24px}
+.status a{color:var(--white)}
+.soon h2{font-size:26px;line-height:1.15}
+.soon p{margin:12px 0 0;color:var(--grey-4);font-size:17px;max-width:52ch}
+.soon .live{display:flex;align-items:flex-start;gap:10px;color:var(--white);font-weight:500;margin:0 0 14px}
+.soon .live i{width:9px;height:9px;border-radius:50%;background:var(--white);flex:none;margin-top:.55em}
+.soon .actions a{display:inline-flex;align-items:center;text-decoration:none}
+.terms{margin:0;display:grid;gap:0}
+.terms div{padding:16px 0;border-bottom:1px solid var(--grey-1)}
+.terms div:first-child{border-top:1px solid var(--grey-1)}
+.terms dt{color:var(--grey-3);font-size:14px}
+.terms dd{margin:4px 0 0;font-size:20px;font-weight:500;letter-spacing:-0.01em}
+.terms dd small{display:block;font-size:14px;font-weight:400;color:var(--grey-3);letter-spacing:0;margin-top:2px}
+@media (max-width:900px){.hero{grid-template-columns:minmax(0,1fr);gap:32px}}
+</style>
+<main class="wrap">
+  <section class="hero" aria-labelledby="run-h">
+    <div>
+      <h1 id="run-h">Run your own crawler</h1>
+      <p class="lead">Burn 1,000,000 OKRAWL and a crawler with your name starts reading the crypto web on OKrawl's servers. Every day, 40% of OKrawl's share of the token's trading fee is split between crawler owners by how much new crypto text their crawlers added.</p>
+
+      <div class="card soon" id="soon" hidden>
+        <p class="live"><i aria-hidden="true"></i><span id="soon-live">The team's crawlers are reading the crypto web right now</span></p>
+        <h2>Starting your own crawler opens after the token launches</h2>
+        <p>$OKRAWL isn't live yet, so there is nothing to connect or burn on this page today. When it launches, you'll be able to start a crawler here with your wallet, and the reward pool and your crawlers will show up live.</p>
+        <div class="actions">
+          <a class="btn" href="index.html">Watch the crawlers live</a>
+          <a class="btn ghost" href="https://x.com/okrawl" rel="noopener">Follow @okrawl for the launch</a>
+        </div>
+      </div>
+
+      <div class="card" id="start-card">
+        <ol class="steps" aria-label="Steps">
+          <li id="st-1" class="now"><span>1</span>Connect wallet</li>
+          <li id="st-2"><span>2</span>Pick a name</li>
+          <li id="st-3"><span>3</span>Approve</li>
+          <li id="st-4"><span>4</span>Burn and start</li>
+        </ol>
+        <label class="field" for="name">Crawler name</label>
+        <div class="name-row"><span aria-hidden="true">@</span><input id="name" name="crawler-name" autocomplete="off" spellcheck="false" maxlength="20" placeholder="satoshi-reader" aria-describedby="name-hint"></div>
+        <p class="hint" id="name-hint">3 to 20 characters: lowercase letters, numbers and single hyphens.</p>
+
+        <div class="costline">
+          <span>Cost <b id="cost">1,000,000 OKRAWL</b>, burned</span>
+          <span>Your balance <b id="balance">Connect a wallet</b></span>
+        </div>
+        <label class="confirm"><input type="checkbox" id="agree"><span>I understand the 1,000,000 OKRAWL is burned for good. It can't be refunded, even if I stop the crawler.</span></label>
+        <div class="actions">
+          <button class="btn" id="approve-btn" type="button" disabled>Approve 1,000,000 OKRAWL</button>
+          <button class="btn" id="spawn-btn" type="button" disabled>Burn and start crawler</button>
+        </div>
+        <p class="status" id="status" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+
+    <dl class="terms" aria-label="How it works">
+      <div><dt>Reward pool, live on X Layer</dt><dd id="pool-okb">…<small id="pool-sub">OKB in the reward contract waiting to be shared between crawler owners. Anyone can check it on chain.</small></dd></div>
+      <div><dt>Crawlers sharing it</dt><dd id="pool-crawlers">…<small id="pool-sub2">Crawlers started with OKRAWL that are running now. Team crawlers earn nothing.</small></dd></div>
+      <div><dt>Cost</dt><dd>1,000,000 OKRAWL<small>0.1% of supply, burned to 0x…dEaD. Nobody can take it back.</small></dd></div>
+      <div><dt>Rewards</dt><dd>40% of OKrawl's trading fee<small>Each trade pays 3%: 2% to OKrawl, 1% to the launchpad. Crawler owners get 40% of OKrawl's 2%, paid in OKB and worked out once a day for the day before.</small></dd></div>
+      <div><dt>Your share</dt><dd>The new text your crawler adds<small>Crawlers take turns on shared browsers, so each gets the same number of pages to open. Pages that are off-topic or copies earn nothing.</small></dd></div>
+      <div><dt>Claiming</dt><dd>Any time within 90 days<small>Unclaimed rewards older than 90 days go back to the project.</small></dd></div>
+      <div><dt>Post-quantum</dt><dd>Signed with ML-DSA-65<small>Each crawler's daily contribution is signed with its own quantum-safe key, and the key's hash is stored on X Layer.</small></dd></div>
+    </dl>
+  </section>
+</main>
+
+<style>
+.mine{padding-bottom:56px}
+.mine-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:56px;padding-top:40px;border-top:1px solid var(--grey-1)}
+h2{font-size:26px;line-height:1.15}
+.sub{color:var(--grey-3);font-size:15px;margin:6px 0 0}
+.table-box{overflow-x:auto;margin-top:20px}
+table{width:100%;border-collapse:collapse;font-size:15px;min-width:520px}
+th{text-align:left;font-weight:400;color:var(--grey-3);padding:10px 12px 10px 0;border-bottom:1px solid var(--grey-2)}
+td{padding:14px 12px 14px 0;border-bottom:1px solid var(--grey-1)}
+td.num,th.num{text-align:right}
+.cname{display:flex;align-items:center;gap:10px;font-weight:500}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--grey-2);flex:none}
+.dot.on{background:var(--white)}
+.empty{padding:22px 0;color:var(--grey-3);border-bottom:1px solid var(--grey-1)}
+.claim-total{font-size:clamp(48px,5vw,72px);font-weight:700;letter-spacing:-0.035em;line-height:1;margin-top:20px}
+.claim-total small{font-size:24px;color:var(--grey-3);font-weight:500;letter-spacing:0;margin-left:8px}
+.days{margin:22px 0 0;padding:0;list-style:none;border-top:1px solid var(--grey-1)}
+.days li{display:flex;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid var(--grey-1);font-size:15px}
+.days li span:first-child{color:var(--grey-3)}
+.days li.claimed span{color:var(--grey-3);text-decoration:line-through;text-decoration-color:var(--grey-2)}
+@media (max-width:900px){.mine-grid{grid-template-columns:minmax(0,1fr);gap:40px}}
+</style>
+<section class="wrap mine" id="mine" aria-label="Your crawlers and rewards">
+  <div class="mine-grid">
+    <div>
+      <h2>Your crawlers</h2>
+      <p class="sub">What each of your crawlers has read and kept so far. New crawlers appear here within about five minutes.</p>
+      <div class="table-box">
+        <table>
+          <thead><tr><th>Crawler</th><th class="num">Pages read</th><th class="num">Pages kept</th><th class="num">Tokens added</th><th class="num">OKB earned</th></tr></thead>
+          <tbody id="my-crawlers"><tr><td colspan="5" class="empty">Connect a wallet to see your crawlers.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+    <div>
+      <h2>Your rewards</h2>
+      <p class="sub">OKB earned by your crawlers that you haven't claimed yet.</p>
+      <div class="claim-total" id="claim-total">0<small>OKB</small></div>
+      <p class="sub" id="claim-lifetime" hidden></p>
+      <ul class="days" id="claim-days"></ul>
+      <div class="actions"><button class="btn" id="claim-btn" type="button" disabled>Claim rewards</button></div>
+      <p class="status" id="claim-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="bot">
+      <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 38 54 L 24 42 L 18 48"/><path d="M 36 66 L 18 64 L 12 72"/><path d="M 40 78 L 28 90 L 30 100"/>
+        <path d="M 82 54 L 96 42 L 102 48"/><path d="M 84 66 L 102 64 L 108 72"/><path d="M 80 78 L 92 90 L 90 100"/>
+      </g>
+      <circle cx="60" cy="64" r="25" fill="#fff"/><circle cx="60" cy="60" r="11" fill="#000"/><circle cx="64" cy="57" r="4.5" fill="#fff"/>
+    </g>
+  </defs>
+</svg>
+
+<script src="vendor/ethers-6.13.4.umd.min.js"></script>
+<script>
+{
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const meta = (n) => (document.querySelector(`meta[name="${n}"]`)?.content || "").trim();
+  const CFG = {
+    api: meta("okrawl-api").replace(/\/+$/, ""), chainId: Number(meta("okrawl-chain-id") || 196),
+    chainName: meta("okrawl-chain-name") || "X Layer", rpc: meta("okrawl-rpc"), explorer: meta("okrawl-explorer").replace(/\/+$/, ""),
+    token: meta("okrawl-token"), registry: meta("okrawl-registry"), distributor: meta("okrawl-distributor"),
+  };
+  // Until the token and contracts are set, the page says so instead of simulating anything.
+  const SOON = !(CFG.token && CFG.registry && CFG.distributor) || typeof ethers === "undefined";
+  const NAME_RE = /^(?=.{3,20}$)[a-z0-9]+(-[a-z0-9]+)*$/;
+
+  const TOKEN_ABI = ["function balanceOf(address) view returns (uint256)", "function allowance(address,address) view returns (uint256)",
+                     "function approve(address,uint256) returns (bool)"];
+  const REG_ABI = ["function spawnCost() view returns (uint256)", "function isNameAvailable(string) view returns (bool)",
+                   "function spawn(string) returns (uint256)", "event CrawlerSpawned(uint256 indexed id, address indexed owner, string name, uint256 burned, uint256 staked)"];
+  const DIST_ABI = ["function claimed(uint64,address) view returns (bool)",
+                    "function claimMany(address account, tuple(uint64 epoch, uint256 amount, bytes32[] proof)[] items)"];
+
+  const fmtTok = (wei) => { const n = Number(ethers?.formatUnits ? ethers.formatUnits(wei, 18) : wei); return n.toLocaleString("en-US", { maximumFractionDigits: 0 }); };
+  const fmtOkb = (wei) => { const n = Number(ethers.formatUnits(wei, 18)); return n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 4 : 3 }); };
+  const fmtNum = (n) => Number(n || 0).toLocaleString("en-US");
+  const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+  const txLink = (h) => CFG.explorer ? `${CFG.explorer}/tx/${h}` : null;
+
+  let S = { account: null, cost: 10n ** 24n, balance: 0n, allowance: 0n, nameOk: false, busy: false, claims: [] };
+  let provider, signer;
+  // Reads go straight to X Layer's RPC, so balances are right whatever network the wallet happens to be on.
+  // Only sending a transaction needs the wallet, and it must be on CFG.chainId for that.
+  const wallet = () => window.okxwallet || window.ethereum;
+  let reader, rToken, rRegistry, rDistributor;
+  if (!SOON && CFG.rpc) {
+    reader = new ethers.JsonRpcProvider(CFG.rpc, CFG.chainId, { staticNetwork: true });
+    rToken = new ethers.Contract(CFG.token, TOKEN_ABI, reader);
+    rRegistry = new ethers.Contract(CFG.registry, REG_ABI, reader);
+    rDistributor = new ethers.Contract(CFG.distributor, DIST_ABI, reader);
+  }
+
+  function setStatus(el, text, href) {
+    const box = $(el); box.replaceChildren(document.createTextNode(text));
+    if (href) { box.append(" "); const a = document.createElement("a"); a.href = href; a.textContent = "View transaction"; a.target = "_blank"; a.rel = "noopener"; box.append(a); }
+  }
+  function notice(text, action) {
+    const n = $("notice"); n.hidden = !text; n.replaceChildren(document.createTextNode(text || ""));
+    if (action) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "btn"; b.style.marginLeft = "12px";
+      b.textContent = action.label; b.addEventListener("click", action.run); n.append(b);
+    }
+  }
+  function errText(e) {
+    const m = (e && (e.shortMessage || e.reason || e.info?.error?.message || e.message)) || String(e);
+    if (/user rejected|denied|ACTION_REJECTED/i.test(m)) return "You cancelled it in your wallet. Nothing was sent.";
+    if (/insufficient funds/i.test(m)) return "Not enough OKB for the network fee. Add a little OKB to this wallet and try again.";
+    if (/NameTaken/.test(m)) return "Someone took that name a moment ago. Pick another one.";
+    if (/WRONG_NETWORK/.test(m)) return `Your wallet is on another network. Switch it to ${CFG.chainName} and try again.`;
+    return "The transaction didn't go through: " + m.slice(0, 160);
+  }
+
+  function steps() {
+    const done = [!!S.account, S.account && S.nameOk, S.account && S.allowance >= S.cost, false];
+    const now = done.indexOf(false);
+    ["st-1", "st-2", "st-3", "st-4"].forEach((id, i) => { $(id).className = done[i] ? "done" : (i === now ? "now" : ""); });
+  }
+  function render() {
+    const enough = S.balance >= S.cost;
+    $("cost").textContent = fmtTok(S.cost) + " OKRAWL";
+    $("balance").textContent = S.account ? fmtTok(S.balance) + " OKRAWL" : "Connect a wallet";
+    const btn = $("wallet-btn");
+    btn.textContent = S.account ? short(S.account) : "Connect wallet";
+    btn.classList.toggle("connected", !!S.account);
+    const needApprove = S.allowance < S.cost;
+    $("approve-btn").disabled = S.busy || !S.account || !needApprove || !enough;
+    $("approve-btn").textContent = needApprove ? `Approve ${fmtTok(S.cost)} OKRAWL` : "Approved";
+    $("spawn-btn").disabled = S.busy || !S.account || needApprove || !S.nameOk || !$("agree").checked || !enough;
+    if (S.account && !enough) setStatus("status", `You need ${fmtTok(S.cost - S.balance)} more OKRAWL to start a crawler.`);
+    steps();
+  }
+
+  /* ---------------- name check ---------------- */
+  let nameTimer;
+  $("name").addEventListener("input", () => {
+    const v = $("name").value = $("name").value.toLowerCase().replace(/\s+/g, "-");
+    S.nameOk = false; render(); clearTimeout(nameTimer);
+    const hint = $("name-hint");
+    if (!v) { hint.className = "hint"; hint.textContent = "3 to 20 characters: lowercase letters, numbers and single hyphens."; return; }
+    if (!NAME_RE.test(v)) { hint.className = "hint bad"; hint.textContent = "Use 3 to 20 lowercase letters or numbers. Hyphens can't start, end or repeat."; return; }
+    hint.className = "hint"; hint.textContent = "Checking…";
+    nameTimer = setTimeout(async () => {
+      try {
+        const free = await rRegistry.isNameAvailable(v);
+        if ($("name").value !== v) return;
+        S.nameOk = free; hint.className = free ? "hint ok" : "hint bad";
+        hint.textContent = free ? `@${v} is free.` : `@${v} is taken. Try another name.`;
+      } catch (e) { hint.className = "hint bad"; hint.textContent = "Couldn't check the name right now. Try again in a moment."; }
+      render();
+    }, 350);
+  });
+  $("agree").addEventListener("change", render);
+
+  /* ---------------- wallet ---------------- */
+  async function walletChain() { return Number(await wallet().request({ method: "eth_chainId" })); }
+  async function switchChain() {
+    const hex = "0x" + CFG.chainId.toString(16);
+    try { await wallet().request({ method: "wallet_switchEthereumChain", params: [{ chainId: hex }] }); }
+    catch (e) {
+      if (e && (e.code === 4902 || e.data?.originalError?.code === 4902 || /Unrecognized chain|not added|unknown chain/i.test(e.message || ""))) {
+        await wallet().request({ method: "wallet_addEthereumChain", params: [{ chainId: hex, chainName: CFG.chainName,
+          nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 }, rpcUrls: [CFG.rpc], blockExplorerUrls: CFG.explorer ? [CFG.explorer] : [] }] });
+      } else throw e;
+    }
+  }
+  // Shows a clear message, with a button, while the wallet is on the wrong network. Returns true when it is right.
+  async function checkChain() {
+    const id = await walletChain();
+    if (id === CFG.chainId) { notice(""); return true; }
+    notice(`Your wallet is connected to another network (chain ${id}). Switch it to ${CFG.chainName} (chain ${CFG.chainId}) to start a crawler or claim. Your balance below is read from ${CFG.chainName} either way.`,
+           { label: `Switch to ${CFG.chainName}`, run: async () => { try { await switchChain(); } catch (e) { notice(errText(e)); } await checkChain(); } });
+    return false;
+  }
+  async function signerOnChain() {
+    if (!(await checkChain())) {
+      notice(`Your wallet first has to switch to ${CFG.chainName}. Approve the network switch in your wallet (open the wallet if no window appears), or pick ${CFG.chainName} in the wallet yourself and press the button again.`);
+      try { await switchChain(); } catch { /* the message above stays */ }
+      if (!(await checkChain())) throw new Error("WRONG_NETWORK");
+    }
+    provider = new ethers.BrowserProvider(wallet());
+    signer = await provider.getSigner();
+    return signer;
+  }
+  async function connect() {
+    notice("");
+    if (SOON) return;
+    if (!wallet()) { notice("No wallet found in this browser. Install OKX Wallet or MetaMask, or open this page in your wallet app's browser."); return; }
+    try {
+      const accts = await wallet().request({ method: "eth_requestAccounts" });
+      S.account = ethers.getAddress(accts[0]);
+      try { await switchChain(); } catch { /* checkChain explains it */ }
+      await checkChain();
+      await refresh();
+      wallet().on?.("accountsChanged", () => location.reload());
+      wallet().on?.("chainChanged", () => location.reload());
+    } catch (e) { notice(errText(e)); }
+  }
+  $("wallet-btn").addEventListener("click", () => { if (!S.account) connect(); });
+
+  async function refresh() {
+    if (SOON) return render();
+    [S.cost, S.balance, S.allowance] = await Promise.all([rRegistry.spawnCost(), rToken.balanceOf(S.account), rToken.allowance(S.account, CFG.registry)]);
+    render(); loadMine(); loadClaims();
+    $("name").dispatchEvent(new Event("input"));
+  }
+
+  /* ---------------- approve and start ---------------- */
+  $("approve-btn").addEventListener("click", async () => {
+    S.busy = true; render(); setStatus("status", "Confirm the approval in your wallet…");
+    try {
+      const tx = await new ethers.Contract(CFG.token, TOKEN_ABI, await signerOnChain()).approve(CFG.registry, S.cost);
+      setStatus("status", "Approving…", txLink(tx.hash)); await tx.wait();
+      S.allowance = await rToken.allowance(S.account, CFG.registry);
+      setStatus("status", "Approved. Now burn and start your crawler.", txLink(tx.hash));
+    } catch (e) { setStatus("status", errText(e)); }
+    S.busy = false; render();
+  });
+
+  $("spawn-btn").addEventListener("click", async () => {
+    const name = $("name").value;
+    S.busy = true; render(); setStatus("status", `Confirm in your wallet: burn ${fmtTok(S.cost)} OKRAWL to start @${name}…`);
+    try {
+      const tx = await new ethers.Contract(CFG.registry, REG_ABI, await signerOnChain()).spawn(name);
+      setStatus("status", "Burning and starting…", txLink(tx.hash));
+      const rc = await tx.wait();
+      const ev = rc.logs.map((l) => { try { return rRegistry.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "CrawlerSpawned");
+      setStatus("status", `@${name} is crawler #${ev ? ev.args.id : "?"}. It joins the crawler line-up within about five minutes.`, txLink(tx.hash));
+      await refresh();
+      $("name").value = ""; $("agree").checked = false; S.nameOk = false; $("name-hint").className = "hint";
+      $("name-hint").textContent = "3 to 20 characters: lowercase letters, numbers and single hyphens.";
+    } catch (e) { setStatus("status", errText(e)); }
+    S.busy = false; render();
+  });
+
+  /* ---------------- your crawlers ---------------- */
+  function renderMine(list) {
+    const tb = $("my-crawlers"); tb.replaceChildren();
+    if (!list.length) {
+      const tr = document.createElement("tr"); const td = document.createElement("td");
+      td.colSpan = 5; td.className = "empty"; td.textContent = "You don't have a crawler yet. Start one above.";
+      tr.appendChild(td); tb.appendChild(tr); return;
+    }
+    for (const c of list) {
+      const tr = document.createElement("tr");
+      const name = document.createElement("div"); name.className = "cname";
+      const dot = document.createElement("span"); dot.className = "dot" + (c.status === "running" ? " on" : "");
+      dot.setAttribute("role", "img"); dot.setAttribute("aria-label", c.status === "running" ? "reading now" : c.status === "stopped" ? "stopped" : "waiting for its turn");
+      const link = document.createElement("a"); link.textContent = "@" + c.name; link.href = "crawler.html?id=" + encodeURIComponent(c.page_id || "");
+      name.append(dot, link);
+      const earned = BigInt(c.earned || "0");
+      const cells = [document.createElement("td"), td(fmtNum(c.pages)), td(fmtNum(c.docs)), td(fmtNum(c.tokens)), td(earned ? fmtOkb(earned) : "0")];
+      cells[0].appendChild(name); tr.append(...cells); tb.appendChild(tr);
+    }
+  }
+  const td = (t) => { const e = document.createElement("td"); e.className = "num"; e.textContent = t; return e; };
+  async function loadMine() {
+    try {
+      const r = await fetch(`${CFG.api}/api/owner/${S.account}`); const j = await r.json();
+      renderMine(j.crawlers || []);
+    } catch { renderMine([]); }
+  }
+
+  /* ---------------- rewards ---------------- */
+  function renderClaims() {
+    const open = S.claims.filter((c) => !c.claimed);
+    const total = open.reduce((a, c) => a + BigInt(c.amount), 0n);
+    $("claim-total").firstChild.textContent = total ? fmtOkb(total) : "0";
+    const ul = $("claim-days"); ul.replaceChildren();
+    for (const c of [...S.claims].reverse().slice(0, 10)) {
+      const li = document.createElement("li"); if (c.claimed) li.className = "claimed";
+      const d = document.createElement("span"); d.textContent = new Date(c.day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) + (c.claimed ? ", claimed" : "");
+      const a = document.createElement("span"); a.textContent = fmtOkb(BigInt(c.amount)) + " OKB";
+      li.append(d, a); ul.appendChild(li);
+    }
+    // all-time total: every day ever assigned to this wallet, claimed or not, so it never drops when you claim
+    const ever = S.claims.reduce((a, c) => a + BigInt(c.amount), 0n);
+    $("claim-lifetime").hidden = !ever;
+    $("claim-lifetime").textContent = `${fmtOkb(ever)} OKB earned in total since your first crawler started, including what you've already claimed.`;
+    $("claim-btn").disabled = S.busy || !open.length;
+    $("claim-btn").textContent = open.length > 1 ? `Claim ${open.length} days` : "Claim rewards";
+    if (S.account && !S.claims.length) setStatus("claim-status", "No rewards yet. They're worked out once a day, after your crawler's first full day.");
+  }
+  async function loadClaims() {
+    try {
+      const j = await (await fetch(`${CFG.api}/api/claims/${S.account}`)).json();
+      const list = j.claims || [];
+      const flags = await Promise.all(list.map((c) => rDistributor.claimed(c.epoch, S.account)));
+      S.claims = list.map((c, i) => ({ ...c, claimed: flags[i] }));
+    } catch { S.claims = []; }
+    renderClaims();
+  }
+  $("claim-btn").addEventListener("click", async () => {
+    const open = S.claims.filter((c) => !c.claimed).slice(0, 30); // at most 30 days per transaction
+    S.busy = true; renderClaims(); setStatus("claim-status", "Confirm the claim in your wallet…");
+    try {
+      const tx = await new ethers.Contract(CFG.distributor, DIST_ABI, await signerOnChain())
+        .claimMany(S.account, open.map((c) => ({ epoch: c.epoch, amount: c.amount, proof: c.proof })));
+      setStatus("claim-status", "Claiming…", txLink(tx.hash)); await tx.wait();
+      setStatus("claim-status", "Claimed. The OKB is in your wallet.", txLink(tx.hash));
+      await loadClaims();
+    } catch (e) { setStatus("claim-status", errText(e)); }
+    S.busy = false; renderClaims();
+  });
+
+  /* ---------------- public pool (no wallet needed) ---------------- */
+  const POOL_ABI = ["function available() view returns (uint256)", "function outstanding() view returns (uint256)"];
+  async function loadPool() {
+    if (SOON || !reader) { $("pool-okb").firstChild.textContent = "Opens at launch"; $("pool-crawlers").firstChild.textContent = "Opens at launch"; return; }
+    try {
+      const d = new ethers.Contract(CFG.distributor, POOL_ABI, reader);
+      const r = new ethers.Contract(CFG.registry, ["function activeCount() view returns (uint256)"], reader);
+      const [avail, owed, active] = await Promise.all([d.available(), d.outstanding(), r.activeCount()]);
+      $("pool-okb").firstChild.textContent = fmtOkb(avail) + " OKB";
+      $("pool-sub").textContent = "OKB in the reward contract waiting to be shared between crawler owners" +
+        (owed > 0n ? `, plus ${fmtOkb(owed)} OKB already assigned and waiting to be claimed` : "") + ". Anyone can check it on chain.";
+      $("pool-crawlers").firstChild.textContent = fmtNum(active);
+    } catch { /* keep the last value */ }
+  }
+  if (CFG.explorer && CFG.distributor) {
+    const a = document.createElement("a"); a.href = `${CFG.explorer}/address/${CFG.distributor}`; a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "See the contract"; a.style.display = "block"; a.style.marginTop = "4px";
+    $("pool-okb").appendChild(a);
+  }
+  loadPool(); setInterval(loadPool, 60000);
+
+  if (SOON) {
+    // no wallet, no form, no simulated crawlers or rewards: just what is true today
+    $("soon").hidden = false; $("start-card").hidden = true; $("mine").hidden = true; $("wallet-btn").hidden = true;
+    fetch(`${CFG.api}/api/stats`).then((r) => r.json()).then((st) => {
+      const n = st.crawlers_awake;
+      if (n) $("soon-live").textContent = `${n} team crawler${n === 1 ? " is" : "s are"} reading the crypto web right now`;
+    }).catch(() => {});
+  }
+  render();
+}
+</script>
+</body>
+</html>

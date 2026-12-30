@@ -1,0 +1,1473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OKrawl: crawlers reading the crypto web</title>
+<meta name="description" content="Crawled in public. Signed quantum-safe. Trained from scratch. Watch OKrawl's crawlers read the crypto web live on X Layer.">
+<!-- Empty = the API is on the same domain as the page (okrawl.fun/api). Set a full URL only if the API lives elsewhere. -->
+<meta name="okrawl-api" content="">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<style>
+@font-face{font-family:"Space Grotesk";font-weight:400;font-display:swap;src:url(fonts/space-grotesk-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-display:swap;src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2")}
+:root{
+  --black:#000;--white:#fff;--grey-1:#1C1C1C;--grey-2:#3A3A3A;--grey-3:#8E8E8E;--grey-4:#C4C4C4;
+  --pad:clamp(20px,4vw,56px);
+}
+*{box-sizing:border-box}
+html{background:var(--black);color:var(--white)}
+body{margin:0;font-family:"Space Grotesk",system-ui,sans-serif;font-size:16px;line-height:1.5;font-feature-settings:"tnum" 1}
+a{color:var(--white);text-underline-offset:3px}
+a:hover{color:var(--grey-4)}
+:focus-visible{outline:2px solid var(--white);outline-offset:3px}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.02em}
+.wrap{max-width:1360px;margin:0 auto;padding:0 var(--pad)}
+
+/* top bar */
+.top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--grey-1)}
+.brand{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700;letter-spacing:-0.02em;text-decoration:none;color:var(--white)}
+.brand .rest{color:var(--grey-3)}
+.top .meta{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap;align-items:center;color:var(--grey-3);font-size:15px}
+.live{display:inline-flex;align-items:center;gap:8px;color:var(--white)}
+.pulse{width:9px;height:9px;border-radius:50%;background:var(--white)}
+.live.off .pulse{background:var(--grey-2)}
+.live.off{color:var(--grey-3)}
+
+.demo{display:none;margin-top:16px;padding:12px 16px;border:1px dashed var(--grey-3);color:var(--grey-4);font-size:15px}
+.demo.on{display:block}
+
+/* live network map */
+.map-hero{position:relative;height:clamp(560px,86vh,860px);border-bottom:1px solid var(--grey-1);overflow:hidden}
+.map-hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:pan-y}
+.map-hero canvas.grabbing{cursor:grabbing}
+.map-zoom{position:absolute;z-index:2;display:flex;gap:6px}
+.map-zoom button{width:36px;height:36px;border-radius:50%;border:1px solid var(--grey-2);background:rgba(0,0,0,.7);color:var(--white);font:500 18px/1 "Space Grotesk",sans-serif;display:grid;place-items:center;padding:0}
+.map-zoom button:hover{border-color:var(--white)}
+.map-zoom button:disabled{opacity:.35;cursor:default;border-color:var(--grey-2)}
+.map-zoom button:focus-visible{outline:2px solid var(--white);outline-offset:2px}
+.map-hero.intro .map-zoom{animation:fadeUp .8s ease-out 2.35s both}
+.map-overlay{position:absolute;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding-top:44px;padding-bottom:36px}
+.map-overlay a,.map-overlay button{pointer-events:auto}
+.map-overlay h1{font-size:clamp(36px,5vw,72px);line-height:1;max-width:11ch;text-shadow:0 0 24px #000,0 0 8px #000}
+.map-tag{margin:18px 0 0;font-size:clamp(17px,1.5vw,21px);font-weight:500;color:var(--grey-4);max-width:32ch;text-shadow:0 0 14px #000,0 0 6px #000}
+.map-overlay h1 .ln{display:block;overflow:hidden;padding-bottom:.06em;margin-bottom:-.06em}
+.map-overlay h1 .ln > span{display:inline-block}
+.map-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
+.ghost-cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;border:1px solid var(--grey-2);color:var(--white);text-decoration:none;font-weight:500;background:rgba(0,0,0,.55)}
+.ghost-cta:hover{border-color:var(--white)}
+.map-cta a:focus-visible{outline:2px solid var(--white);outline-offset:3px}
+/* opening scene: the text arrives in turn while the map weaves its web */
+@keyframes lnUp{from{transform:translateY(105%)}to{transform:none}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.map-hero.intro h1 .ln > span{animation:lnUp .9s cubic-bezier(.2,.8,.2,1) both}
+.map-hero.intro h1 .ln:nth-child(1) > span{animation-delay:1.05s}
+.map-hero.intro h1 .ln:nth-child(2) > span{animation-delay:1.17s}
+.map-hero.intro h1 .ln:nth-child(3) > span{animation-delay:1.29s}
+.map-hero.intro .in-3{animation:fadeUp .8s ease-out 1.75s both}
+.map-hero.intro .in-4{animation:fadeUp .8s ease-out 1.95s both}
+.map-hero.intro .map-big,.map-hero.intro .map-big-label{animation:fadeUp .8s ease-out 2.05s both}
+.map-hero.intro .in-5{animation:fadeUp .8s ease-out 2.35s both}
+.map-big{font-size:clamp(64px,10vw,150px);font-weight:700;line-height:.9;letter-spacing:-0.045em;text-shadow:0 0 30px #000}
+.map-big-label{color:var(--grey-4);font-size:18px;margin-top:10px;text-shadow:0 0 12px #000}
+.map-row{display:flex;flex-wrap:wrap;gap:12px 36px;margin-top:22px;align-items:flex-end}
+.map-row div{text-shadow:0 0 12px #000}
+.map-row b{display:block;font-size:28px;font-weight:500;letter-spacing:-0.02em;line-height:1.1}
+.map-row span{color:var(--grey-3);font-size:14px}
+.map-bottom{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.map-key{color:var(--grey-3);font-size:14px;max-width:34ch;text-align:right;text-shadow:0 0 10px #000}
+.map-tip{position:absolute;z-index:3;pointer-events:none;padding:10px 12px;background:#000;border:1px solid var(--grey-2);font-size:14px;line-height:1.4;display:none;white-space:nowrap}
+.map-tip b{display:block;font-weight:500}
+.map-tip span{color:var(--grey-3)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* reader window: a real browser */
+.hero{padding:64px 0 40px}
+.reader-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px 48px;flex-wrap:wrap;margin-bottom:28px}
+.reader-head .lead{margin:14px 0 0;color:var(--grey-3);font-size:18px;max-width:60ch}
+.reader-h{font-size:clamp(28px,3.2vw,44px);line-height:1.05}
+.hero-cta{display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;background:var(--white);color:var(--black);text-decoration:none;font-weight:500;flex:none}
+.hero-cta:hover{color:var(--black);background:var(--grey-4)}
+.browser{margin:0;border:1px solid var(--grey-2);border-radius:14px;overflow:hidden;background:#0E0E0E;box-shadow:0 40px 120px -40px rgba(255,255,255,.12)}
+.tabs{display:flex;align-items:flex-end;gap:2px;padding:10px 12px 0;background:#161616}
+.tab{display:flex;align-items:center;gap:9px;max-width:280px;min-width:0;padding:9px 14px;border-radius:10px 10px 0 0;font-size:13px;color:var(--grey-3)}
+.tab.on{background:#0E0E0E;color:var(--white)}
+.tab .tt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab .x{color:var(--grey-3);margin-left:4px}
+.fav{width:14px;height:14px;border-radius:4px;background:var(--grey-2);flex:none;display:grid;place-items:center;font-size:9px;font-weight:700;color:var(--white)}
+.fav.spin{background:none;border:2px solid var(--grey-2);border-top-color:var(--white);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tabs-fill{flex:1}
+.tabs .who{padding:0 6px 9px;font-size:13px;color:var(--grey-3);white-space:nowrap}
+.tabs .who b{color:var(--white);font-weight:500}
+.toolbar{display:flex;align-items:center;gap:14px;padding:8px 14px;background:#0E0E0E;border-bottom:1px solid var(--grey-1)}
+.navbtns{display:flex;gap:12px;color:var(--grey-3);flex:none}
+.navbtns svg{width:16px;height:16px}
+.omni{flex:1;display:flex;align-items:center;gap:9px;min-width:0;padding:7px 14px;background:#1A1A1A;border-radius:999px;font-size:14px}
+.omni svg{width:13px;height:13px;flex:none;color:var(--grey-3)}
+.omni .addr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.omni .path{color:var(--grey-3)}
+.toolbar .time{font-size:13px;color:var(--grey-3);flex:none}
+.loadbar{height:2px;width:0;background:var(--white);transition:width .5s ease-out,opacity .3s}
+.viewport{position:relative;height:460px;overflow:hidden;background:#0B0B0B}
+.site-top{display:flex;align-items:center;gap:22px;padding:16px 28px;border-bottom:1px solid #1A1A1A}
+.site-top b{font-weight:700;font-size:15px;white-space:nowrap}
+.site-top i,.side i,.crumb i,.more i{display:block;height:8px;border-radius:4px;background:#1E1E1E}
+.site-top i{width:54px}
+.site-top i:last-child{margin-left:auto;width:90px;height:26px;border-radius:999px}
+.site-body{display:grid;grid-template-columns:190px minmax(0,1fr);gap:40px;padding:26px 28px}
+.side{display:flex;flex-direction:column;gap:14px;padding-top:6px}
+.side i:nth-child(1){width:70%}.side i:nth-child(2){width:88%}.side i:nth-child(3){width:60%;background:#2A2A2A}.side i:nth-child(4){width:78%}.side i:nth-child(5){width:52%}.side i:nth-child(6){width:84%}.side i:nth-child(7){width:66%}
+.crumb{display:flex;gap:10px;margin-bottom:16px}.crumb i{width:60px}.crumb i+i{width:90px}
+.art{max-width:780px;transition:opacity .35s}
+.art.loading{opacity:0}
+.doc-title{font-size:clamp(22px,2.4vw,32px);line-height:1.15;margin:0 0 14px;letter-spacing:-0.02em}
+.doc-text{position:relative;margin:0;font-size:17px;line-height:2;color:#6A6A6A}
+.doc-text .w{transition:color .25s}
+.doc-text .w.read{color:var(--grey-4)}
+.doc-text .w.hit{color:var(--white);font-weight:500;text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:5px}
+.more{display:flex;flex-direction:column;gap:12px;margin-top:22px}.more i{width:96%}.more i:nth-child(2){width:88%}.more i:nth-child(3){width:64%}
+/* big spider */
+.spider-wrap{position:absolute;left:0;top:0;width:112px;height:103px;pointer-events:none;z-index:4;transition:transform .17s linear;will-change:transform}
+.spider-wrap.far{transition-duration:.55s}
+.spider{width:100%;height:100%;overflow:visible;filter:drop-shadow(0 6px 10px rgba(0,0,0,.9))}
+.spider.flip{transform:scaleX(-1)}
+.spider .leg{stroke:#fff;stroke-width:5.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.spider.walk .leg{animation:legstep .26s ease-in-out infinite alternate}
+.spider.walk .leg.b{animation-delay:-.13s}
+.spider.walk .body{animation:bob .26s ease-in-out infinite alternate}
+.spider.grab .leg.front{animation:none;transform:rotate(-26deg)}
+.spider.grab .leg.front.r{transform:rotate(26deg)}
+@keyframes legstep{from{transform:rotate(-11deg)}to{transform:rotate(11deg)}}
+@keyframes bob{to{transform:translateY(-2px)}}
+.fly{position:absolute;z-index:6;pointer-events:none;padding:3px 10px;border-radius:999px;background:var(--white);color:var(--black);font-size:14px;font-weight:500;white-space:nowrap}
+.verdict{position:absolute;right:28px;bottom:24px;z-index:5;display:flex;flex-direction:column;align-items:flex-end;gap:6px;opacity:0;transform:scale(.9) rotate(-3deg);transition:opacity .25s,transform .3s}
+.verdict.on{opacity:1;transform:rotate(-3deg)}
+.verdict b{padding:8px 20px;border-radius:999px;font-size:20px;font-weight:700;border:2px solid var(--grey-3);color:var(--grey-4);background:#0B0B0B}
+.verdict.kept b{background:var(--white);border-color:var(--white);color:var(--black)}
+.verdict span{font-size:14px;color:var(--grey-4);background:#0B0B0B;padding:2px 6px}
+.picked{display:flex;align-items:center;gap:14px;padding:12px 16px;border-top:1px solid var(--grey-1);background:#0E0E0E;min-height:56px}
+.picked .lbl{font-size:13px;color:var(--grey-3);flex:none}
+.chips{flex:1;display:flex;gap:8px;overflow:hidden;min-width:0}
+.chips span{flex:none;padding:4px 11px;border:1px solid var(--grey-2);border-radius:999px;font-size:13px;color:var(--white);animation:pop .3s ease-out}
+@keyframes pop{from{transform:scale(.6);opacity:0}}
+.picked .found{font-size:13px;color:var(--grey-3);flex:none}
+.picked .found b{color:var(--white);font-weight:500}
+@media (max-width:760px){
+  .site-body{grid-template-columns:minmax(0,1fr);padding:20px 18px}
+  .side,.site-top i{display:none}
+  .viewport{height:520px}
+  .doc-text{font-size:16px}
+  .spider-wrap{width:76px;height:70px}
+  .tab:not(.on),.tabs .who,.navbtns,.toolbar .time{display:none}
+  .verdict{right:16px;bottom:16px}
+}
+@media (prefers-reduced-motion:reduce){
+  .spider-wrap,.loadbar,.art{transition:none}
+  .spider .leg,.spider .body,.chips span,.fav.spin{animation:none!important}
+}
+.lanes-h{font-size:20px;margin:56px 0 0}
+.reader-h{font-size:clamp(28px,3.2vw,44px);line-height:1.05;max-width:14ch}
+.lanes{margin-top:14px;display:flex;flex-direction:column}
+.lane{display:grid;grid-template-columns:140px minmax(0,1fr);gap:24px;align-items:end;padding:18px 0;border-top:1px solid var(--grey-1)}
+.lane:last-child{border-bottom:1px solid var(--grey-1)}
+.lane .who{font-size:15px;color:var(--grey-3);padding-bottom:6px}
+.lane .who b{display:block;color:var(--white);font-size:18px;font-weight:500}
+.lane .reading{min-width:0}
+.lane .url{font-size:clamp(20px,2.6vw,36px);font-weight:500;letter-spacing:-0.015em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lane .url .host{color:var(--white)}
+.lane .url .path{color:var(--grey-3)}
+.track{position:relative;height:30px;margin-top:8px}
+.track::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1px dashed var(--grey-2)}
+.track .bot{position:absolute;top:0;left:0;width:34px;height:30px;transform:translateX(0)}
+.lane.idle .url{color:var(--grey-2)}
+.empty-lanes{padding:28px 0;border-top:1px solid var(--grey-1);border-bottom:1px solid var(--grey-1);color:var(--grey-3)}
+
+/* main grid */
+.main{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:56px;padding:40px 0 24px}
+h2{font-size:26px;line-height:1.15}
+.sub{color:var(--grey-3);font-size:15px;margin:6px 0 0}
+
+/* live feed */
+.feed-col{display:flex;flex-direction:column;min-width:0}
+.feed{margin-top:20px;border-top:1px solid var(--grey-1);flex:1 1 0;min-height:520px;overflow:auto}
+.row{display:grid;grid-template-columns:70px 96px 132px minmax(0,1fr);gap:14px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--grey-1);font-size:15px}
+.row .t{color:var(--grey-3)}
+.row .c{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .u{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--grey-4)}
+.tag{display:inline-block;padding:1px 9px;border:1px solid var(--grey-2);border-radius:999px;font-size:13px;color:var(--grey-3);white-space:nowrap}
+.tag.kept{background:var(--white);border-color:var(--white);color:var(--black);font-weight:500}
+.row.kept .u{color:var(--white)}
+.row.fresh{animation:fresh 1.2s ease-out}
+@keyframes fresh{from{background:var(--grey-1)}to{background:transparent}}
+
+/* dataset */
+.big{font-size:clamp(56px,6vw,88px);font-weight:700;line-height:1;letter-spacing:-0.035em;margin-top:22px}
+.big-label{color:var(--grey-3);margin-top:8px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 24px;margin-top:28px;padding-top:22px;border-top:1px solid var(--grey-1)}
+.facts dt{color:var(--grey-3);font-size:14px}
+.facts dd{margin:2px 0 0;font-size:28px;font-weight:500;letter-spacing:-0.02em}
+.split{margin-top:24px}
+.split-bar{display:flex;height:10px;background:var(--grey-1);overflow:hidden}
+.split-bar span{display:block;height:100%}
+.genesis{margin:22px 0 0;padding:14px 16px;border:1px solid var(--grey-2);border-radius:12px;font-size:14px;color:var(--grey-3);overflow-wrap:anywhere}
+.genesis b{color:var(--white);font-weight:500}
+.genesis code{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--grey-4)}
+.split-legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:10px;font-size:14px;color:var(--grey-3)}
+.sw{display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px}
+
+.ladder{margin-top:40px}
+.rung{display:grid;grid-template-columns:128px minmax(0,1fr);gap:16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--grey-1)}
+.rung:first-of-type{border-top:1px solid var(--grey-1)}
+.rung .name{font-weight:500}
+.rung .name small{display:block;color:var(--grey-3);font-weight:400;font-size:13px}
+.meter{height:6px;background:var(--grey-1);position:relative}
+.meter i{position:absolute;left:0;top:0;bottom:0;background:var(--white)}
+.rung .need{display:flex;justify-content:space-between;font-size:13px;color:var(--grey-3);margin-top:6px}
+.rung.done .need span:last-child{color:var(--white)}
+
+/* leaderboard */
+.board{padding:32px 0 8px}
+.table-box{overflow-x:auto;margin-top:20px}
+table{width:100%;border-collapse:collapse;font-size:15px;min-width:820px}
+th{text-align:left;font-weight:400;color:var(--grey-3);padding:10px 12px 10px 0;border-bottom:1px solid var(--grey-2)}
+td{padding:14px 12px 14px 0;border-bottom:1px solid var(--grey-1);vertical-align:middle}
+td.num,th.num{text-align:right}
+td.rank{color:var(--grey-3);width:44px}
+.cname{display:flex;align-items:center;gap:10px;font-weight:500}
+.share{display:flex;align-items:center;gap:10px;justify-content:flex-end}
+.share .meter{width:90px}
+.status-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--grey-2);margin-right:6px}
+.status-dot.on{background:var(--white)}
+.earned-line{margin:10px 0 0;font-size:15px;color:var(--grey-4)}
+.earned-line b{color:var(--white);font-weight:700}
+td.earned{font-weight:500}
+tr.team td.earned{color:var(--grey-2)}
+.cname a{text-decoration:none}
+.cname a:hover{text-decoration:underline}
+.ctag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--grey-3);color:var(--grey-4);font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase}
+.ctag.community{background:var(--white);border-color:var(--white);color:var(--black)}
+tr.team td{color:var(--grey-4)}
+tr.team td .cname a{color:var(--white)}
+
+/* how it works */
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;padding:56px 0;margin-top:40px;border-top:1px solid var(--grey-1)}
+.how h3{font-size:20px}
+.how p{color:var(--grey-3);margin:8px 0 0;max-width:42ch}
+footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
+footer .soon{color:var(--grey-2)}
+
+@media (max-width:980px){
+  .hero-grid{grid-template-columns:minmax(0,1fr);gap:28px}
+  .main{grid-template-columns:minmax(0,1fr)}
+  .feed{flex:none;height:520px}
+  .how{grid-template-columns:minmax(0,1fr);gap:24px}
+}
+@media (max-width:620px){
+  .map-hero{height:900px}
+  .map-cta{margin-top:20px}
+  .map-cta a{min-height:44px;padding:0 18px}
+  .map-key{display:none}
+  .map-overlay{padding-top:28px}
+  .doc{padding:20px 18px 64px;min-height:300px}
+  .doc-text{font-size:16px}
+  .reader .who{display:none}
+  .lane{grid-template-columns:minmax(0,1fr);gap:4px}
+  .lane .who{padding:0}
+  .lane .who b{display:inline;margin-right:8px}
+  .row{grid-template-columns:58px 84px minmax(0,1fr)}
+  .row .u{grid-column:1 / -1}
+  .feed{flex:none;height:440px;min-height:0}
+}
+@media (prefers-reduced-motion:reduce){
+  .row.fresh{animation:none}
+  .map-hero.intro *{animation:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="OKrawl home">
+      <svg width="40" height="36" viewBox="6 23 108 96" aria-hidden="true"><use href="#bot"/></svg>
+      <span>OK<span class="rest">rawl</span></span>
+    </a>
+    <div class="meta">
+      <a href="bots.html" style="color:var(--white)">Run a crawler</a>
+      <span class="live off" id="live"><span class="pulse"></span><span id="live-text">Connecting</span></span>
+      <span>On X Layer</span>
+      <a id="token-line" href="https://xeno.cash/token/0x995d04b41e7c5a8ba0c8b19d2201dee936b16e75" rel="noopener">$OKRAWL on Xeno</a>
+    </div>
+  </header>
+  <div class="demo" id="demo" role="status">Demo data. This preview isn't connected to running crawlers, so the pages below are simulated.</div>
+</div>
+
+<section class="map-hero" aria-labelledby="now-h">
+  <canvas id="web-map" role="img" aria-label="Live map of the sites OKrawl's crawlers have read"></canvas>
+  <div class="map-tip" id="map-tip"></div>
+  <div class="map-zoom" id="map-zoom" role="group" aria-label="Zoom the map">
+    <button type="button" data-z="in" aria-label="Zoom in">+</button>
+    <button type="button" data-z="out" aria-label="Zoom out">−</button>
+    <button type="button" data-z="reset" aria-label="Show the whole map" disabled>⤢</button>
+  </div>
+  <div class="map-overlay wrap">
+    <div>
+      <h1 id="now-h"><span class="ln"><span>Crawlers</span></span> <span class="ln"><span>weaving the</span></span> <span class="ln"><span>crypto web</span></span></h1>
+      <p class="map-tag in-3">Crawled in public. Signed quantum-safe. Trained from scratch.</p>
+      <div class="map-cta in-4">
+        <a class="hero-cta" href="bots.html">Run a crawler</a>
+        <a class="ghost-cta" href="#reader-h">Watch them read</a>
+      </div>
+    </div>
+    <div class="map-bottom">
+      <div>
+        <div class="map-big" id="map-tokens">0</div>
+        <div class="map-big-label">tokens of unique crypto text, and counting</div>
+        <div class="map-row in-5">
+          <div><b id="map-pages">0</b><span>pages read</span></div>
+          <div><b id="map-sites">0</b><span>sites in the dataset</span></div>
+          <div><b id="map-crawlers">0</b><span>crawlers on the web</span></div>
+        </div>
+      </div>
+      <p class="map-key in-5">Each point is one of the sites with the most text. Threads show which site led to which. Spiders are crawlers; a site lights up when a page from it is kept. Drag to move; pinch or use + to zoom in and see more sites.</p>
+    </div>
+  </div>
+  <p class="sr-only" id="map-summary" aria-live="off"></p>
+</section>
+
+<div class="wrap">
+  <section class="hero" aria-labelledby="reader-h">
+    <div class="reader-head">
+      <div>
+        <h2 class="reader-h" id="reader-h">Watch a crawler read</h2>
+        <p class="lead">Each crawler is a real browser. It walks through a page word by word, picks up what's about crypto, and keeps the page or drops it. Everything it keeps trains an open language model built from scratch.</p>
+      </div>
+      <a class="hero-cta" href="bots.html">Run your own crawler</a>
+    </div>
+    <figure class="browser" id="reader" aria-label="The page a crawler is reading right now">
+      <div class="tabs">
+        <div class="tab on"><span class="fav" id="r-fav"></span><span class="tt" id="r-tab">Waiting for the first page</span><span class="x" aria-hidden="true">×</span></div>
+        <div class="tab" aria-hidden="true"><span class="fav"></span><span class="tt">New tab</span></div>
+        <span class="tabs-fill"></span>
+        <span class="who" id="r-who"></span>
+      </div>
+      <div class="toolbar">
+        <span class="navbtns" aria-hidden="true">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3 5 8l5 5"/></svg>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 3 5 5-5 5"/></svg>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 3v3h-3"/></svg>
+        </span>
+        <div class="omni">
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></svg>
+          <span class="addr" id="r-addr"><span class="host"></span><span class="path"></span></span>
+        </div>
+        <span class="time" id="r-time"></span>
+      </div>
+      <div class="loadbar" id="r-load"></div>
+      <div class="viewport" id="r-view">
+        <div class="site-top" aria-hidden="true"><b id="r-site"></b><i></i><i></i><i></i><i></i></div>
+        <div class="site-body">
+          <aside class="side" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></aside>
+          <article class="art" id="r-art">
+            <div class="crumb" aria-hidden="true"><i></i><i></i></div>
+            <h3 class="doc-title" id="r-title"></h3>
+            <p class="doc-text" id="r-text"></p>
+            <div class="more" aria-hidden="true"><i></i><i></i><i></i></div>
+          </article>
+        </div>
+        <div class="verdict" id="r-verdict" aria-live="polite"><b></b><span></span></div>
+      </div>
+      <figcaption class="picked"><span class="lbl">Picked up</span><div class="chips" id="r-chips"></div><span class="found" id="r-found"></span></figcaption>
+    </figure>
+  </section>
+
+  <div class="main">
+    <section class="feed-col" aria-labelledby="feed-h">
+      <h2 id="feed-h">Every page they open</h2>
+      <p class="sub">Kept pages go into the dataset. The rest are off-topic, copies of pages already kept, too short, or blocked by the site.</p>
+      <div class="feed" id="feed" tabindex="0" aria-label="Live list of pages read"></div>
+    </section>
+
+    <section aria-labelledby="data-h">
+      <h2 id="data-h">The dataset so far</h2>
+      <div class="big" id="tokens">0</div>
+      <div class="big-label">tokens of unique crypto text</div>
+      <dl class="facts">
+        <div><dt>Pages read</dt><dd id="pages">0</dd></div>
+        <div><dt>Pages kept</dt><dd id="docs">0</dd></div>
+        <div><dt>Sites</dt><dd id="domains">0</dd></div>
+        <div><dt>Pages a minute</dt><dd id="rate">0</dd></div>
+      </dl>
+      <div class="split">
+        <div class="split-bar" id="split-bar" role="img" aria-label="Share of pages kept and filtered"></div>
+        <div class="split-legend" id="split-legend"></div>
+      </div>
+      <!-- genesis record: filled in at launch -->
+      <p class="genesis" id="genesis"><b>Genesis record.</b> Before launch the team's crawlers collected 36,935 pages (91.0M tokens) from 1,778 sites. They stay in the dataset; no rewards were paid on them. Rewards start with the first registered crawler. Merkle root of export v0: <code>0x0934e5f6f873ab891c3b314302882ee4ef747e8dd4273dd22fe76b772d78e6a4</code></p>
+
+      <div class="ladder" aria-labelledby="ladder-h">
+        <h2 id="ladder-h">Road to the next model</h2>
+        <p class="sub">A model needs about ten unique tokens per parameter. When the dataset reaches a model's target, it gets trained and its weights are released.</p>
+        <div id="ladder" style="margin-top:18px"></div>
+      </div>
+    </section>
+  </div>
+
+  <section class="board" aria-labelledby="board-h">
+    <h2 id="board-h">Crawlers</h2>
+    <p class="sub">Ranked by the unique text each one added. A community crawler's share of each day's new text is its share of that day's rewards; team crawlers earn nothing. Tap a name to see its stats.</p>
+    <p class="earned-line" id="board-earned">Rewards start at launch: from then on, every OKB a crawler earns is added up here, and the total never drops when its owner claims.</p>
+    <div class="table-box">
+      <table>
+        <thead><tr><th>#</th><th>Crawler</th><th>Owner</th><th class="num">Pages read</th><th class="num">Pages kept</th><th class="num">Tokens</th><th class="num">Share</th><th class="num" title="All OKB this crawler has earned since it started, including what its owner has claimed">OKB earned</th></tr></thead>
+        <tbody id="board"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="how" aria-label="How OKrawl works">
+    <div><h3>They read</h3><p>Crawlers open whitepapers, docs, governance forums and code in a real browser, the way a person would, and respect each site's robots.txt.</p></div>
+    <div><h3>They filter</h3><p>Only pages about crypto are kept. Exact and near copies are thrown out so the model never learns the same text twice.</p></div>
+    <div><h3>The model learns</h3><p>Each model is trained from scratch on this dataset alone. The weights, the tokenizer and a hash of the exact data it saw are published openly.</p></div>
+  </section>
+  <footer>
+    <span>OKrawl</span>
+    <a href="https://x.com/okrawl" rel="noopener">X: @okrawl</a>
+    <span class="soon">Hugging Face: first model coming</span>
+    <a href="https://github.com/okrawl/okrawl" rel="noopener">GitHub</a>
+  </footer>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="bot">
+      <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 38 54 L 24 42 L 18 48"/><path d="M 36 66 L 18 64 L 12 72"/><path d="M 40 78 L 28 90 L 30 100"/>
+        <path d="M 82 54 L 96 42 L 102 48"/><path d="M 84 66 L 102 64 L 108 72"/><path d="M 80 78 L 92 90 L 90 100"/>
+      </g>
+      <circle cx="60" cy="64" r="25" fill="#fff"/><circle cx="60" cy="60" r="11" fill="#000"/><circle cx="64" cy="57" r="4.5" fill="#fff"/>
+    </g>
+  </defs>
+</svg>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let demoMode = false;
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+  const fmt = (n) => {
+    n = Number(n) || 0;
+    if (n >= 1e9) return (n / 1e9).toFixed(2).replace(/\.?0+$/, "") + "B";
+    if (n >= 1e6) return (n / 1e6).toFixed(2).replace(/\.?0+$/, "") + "M";
+    if (n >= 1e4) return (n / 1e3).toFixed(1).replace(/\.0$/, "") + "K";
+    return n.toLocaleString("en-US");
+  };
+  // OKB amount from wei (a decimal string); small amounts keep more decimals
+  const okb = (wei) => {
+    let w; try { w = BigInt(wei || "0"); } catch { w = 0n; }
+    if (w === 0n) return "0";
+    const n = Number(w / 10n ** 12n) / 1e6;
+    if (n < 0.0001) return "<0.0001";
+    return n.toLocaleString("en-US", { maximumFractionDigits: n < 1 ? 4 : n < 100 ? 3 : 2 });
+  };
+  const OUTCOME = {
+    kept: "Kept", offtopic: "Off-topic", duplicate: "Copy", near_duplicate: "Near copy",
+    thin: "Too short", error: "Failed", robots: "Blocked by site",
+  };
+  const SPLIT = [
+    ["kept", "Kept", "#ffffff"], ["offtopic", "Off-topic", "#8e8e8e"],
+    ["dup", "Copies", "#5a5a5a"], ["other", "Too short, failed or blocked", "#2e2e2e"],
+  ];
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const splitUrl = (u) => { try { const x = new URL(u); return [x.host, (x.pathname === "/" ? "" : x.pathname) + x.search]; } catch { return [u, ""]; } };
+  const clock = (ts) => new Date(ts * 1000).toLocaleTimeString("en-GB", { hour12: false });
+
+  /* ---- being read right now ---- */
+  const lanes = new Map(); // crawler id -> {node, url, since}
+  const READ_MS = 6000;
+  function botSvg() {
+    const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    s.setAttribute("viewBox", "6 23 108 96"); s.setAttribute("class", "bot"); s.setAttribute("aria-hidden", "true");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#bot"); s.appendChild(u);
+    return s;
+  }
+  function renderLanes(crawlers) {
+    const box = $("lanes"); if (!box) return;
+    const active = crawlers.filter((c) => c.status === "running").slice(0, 6);
+    if (!active.length) {
+      box.replaceChildren(el("div", "empty-lanes", "No crawlers are reading right now. Pages appear here the moment one starts."));
+      lanes.clear(); return;
+    }
+    if (box.querySelector(".empty-lanes")) box.replaceChildren();
+    const keep = new Set(active.map((c) => c.id));
+    for (const [id, l] of lanes) if (!keep.has(id)) { l.node.remove(); lanes.delete(id); }
+    for (const c of active) {
+      let l = lanes.get(c.id);
+      if (!l) {
+        const node = el("div", "lane");
+        const who = el("div", "who"); who.append(el("b", null, c.name), document.createTextNode(c.owner ? c.owner : "OKrawl team"));
+        const reading = el("div", "reading");
+        const url = el("div", "url"); url.append(el("span", "host"), el("span", "path"));
+        const track = el("div", "track"); const bot = botSvg(); track.appendChild(bot);
+        reading.append(url, track); node.append(who, reading); box.appendChild(node);
+        l = { node, urlEl: url, track, bot, url: null, since: 0 }; lanes.set(c.id, l);
+      }
+      if (c.current_url && c.current_url !== l.url) {
+        l.url = c.current_url; l.since = performance.now();
+        const [h, p] = splitUrl(c.current_url);
+        l.urlEl.children[0].textContent = h; l.urlEl.children[1].textContent = p;
+        l.urlEl.title = c.current_url;
+      }
+      l.node.classList.toggle("idle", !c.current_url);
+    }
+  }
+  function animateLanes(now) {
+    for (const l of lanes.values()) {
+      const w = l.track.clientWidth - 34;
+      const t = reduceMotion.matches ? 0 : Math.min(1, (now - l.since) / READ_MS);
+      l.bot.style.transform = `translateX(${Math.max(0, w * t)}px)`;
+    }
+    requestAnimationFrame(animateLanes);
+  }
+  requestAnimationFrame(animateLanes);
+
+  /* ---- live network map: sites are nodes, discovery paths are threads, crawlers are spiders ----
+     The first view shows the biggest sites. Zooming in reveals smaller sites around the site that led to them.
+     A site a crawler is reading right now always shows, even if it is not among them, so spiders walk to it. */
+  const webMap = (() => {
+    const cv = $("web-map"), tip = $("map-tip"), zoomUi = $("map-zoom");
+    // the map is drawn on a second canvas first, so its edges can fade out before it goes on top of the background web
+    const screenCtx = cv.getContext("2d"), off = document.createElement("canvas"), offCtx = off.getContext("2d");
+    let ctx = screenCtx;
+    const HUB = "", TOP = 56, MAX_Z = 12;
+    const nodes = new Map(); let edges = []; const adj = new Map();
+    const spiders = new Map(); const pulses = [];
+    const teamNames = new Set(); // team crawlers are labelled "team" on the map
+    let W = 0, H = 0, dpr = 1, dirty = true, hover = null;
+    // view: world → screen (x * s + x0). base: the fitted view. goal: where a zoom animation is heading.
+    let view = { s: 1, x: 0, y: 0 }, base = { s: 1, x: 0, y: 0 }, goal = null, userMoved = false, clip = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    const legs = ["M 38 54 L 24 42 L 18 48", "M 36 66 L 18 64 L 12 72", "M 40 78 L 28 90 L 30 100",
+                  "M 82 54 L 96 42 L 102 48", "M 84 66 L 102 64 L 108 72", "M 80 78 L 92 90 L 90 100"].map((d) => new Path2D(d));
+    let maxTok = 1; // tokens of the biggest site: dot sizes are relative to it
+    const wide = () => W > 900;
+    const zoom = () => view.s / base.s;
+    // dots grow a little as you zoom in, so the deep sites stay visible without the top sites turning into blobs
+    const radius = (n) => (n.id === HUB ? 16 : 1.6 + 6.4 * Math.sqrt(Math.min(1, (n.tokens || 0) / maxTok))) * (wide() ? 1 : 0.7) * Math.min(1.8, Math.pow(zoom(), 0.3));
+    // Opening scene: a big spider drops to the hub on its thread, the web is woven outward, sites appear in turn.
+    // Plays once per session, and never with reduced motion.
+    let seenIntro = false;
+    try { seenIntro = sessionStorage.getItem("okrawl-intro") === "1"; } catch {}
+    const intro = !reduceMotion.matches && !seenIntro ? { t0: performance.now(), pulsed: false } : null;
+    const INTRO_MS = 3000;
+    if (intro) {
+      document.querySelector(".map-hero").classList.add("intro");
+      try { sessionStorage.setItem("okrawl-intro", "1"); } catch {}
+    }
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+    const easeOut = (k) => 1 - Math.pow(1 - k, 3);
+    const easeBack = (k) => { const c = 1.7; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
+    let introNow = null; // ms into the opening scene, null once it ends
+    function nodeReveal(n, revealR) {
+      if (introNow === null) return 1;
+      const hub = nodes.get(HUB); if (!hub) return 1;
+      return clamp01((revealR - Math.hypot(sx(n) - sx(hub), sy(n) - sy(hub))) / 90);
+    }
+    // how visible a site is: top sites always; deeper sites fade in as you zoom; a site being read always shows
+    function alphaOf(n) {
+      if (n.id === HUB || n.tier === 0 || n.busy) return 1;
+      if (n.tier === 2) return 0.9;
+      return clamp01((zoom() - 1.5) / 1.1);
+    }
+
+    function addNode(id, data = {}) {
+      let n = nodes.get(id);
+      if (!n) {
+        n = { id, x: 0, y: 0, vx: 0, vy: 0, tokens: 0, docs: 0, pages: 0, glow: 0, tier: 1, placed: id === HUB, busy: false, seen: 0 };
+        nodes.set(id, n); adj.set(id, new Set());
+      }
+      Object.assign(n, data); return n;
+    }
+    function removeNode(id) {
+      nodes.delete(id);
+      for (const o of adj.get(id) || []) adj.get(o)?.delete(id);
+      adj.delete(id); edges = edges.filter(([a, b]) => a !== id && b !== id);
+    }
+    function link(a, b) {
+      if (a === b || adj.get(a)?.has(b)) return;
+      adj.get(a).add(b); adj.get(b).add(a); edges.push([a, b]);
+    }
+    const ring = (n, r0, r1) => { const a = Math.random() * Math.PI * 2, d = Math.sqrt(r0 * r0 + Math.random() * (r1 * r1 - r0 * r0)); n.x = Math.cos(a) * d; n.y = Math.sin(a) * d; n.placed = true; };
+    // the top sites: a force layout around the hub
+    function relaxTop(iter) {
+      const arr = [...nodes.values()].filter((n) => n.id === HUB || n.tier === 0);
+      for (const n of arr) if (!n.placed) ring(n, 120, 320);
+      const set = new Set(arr.map((n) => n.id)), es = edges.filter(([a, b]) => set.has(a) && set.has(b));
+      for (let k = 0; k < iter; k++) {
+        const cool = 1 - k / iter;
+        for (let i = 0; i < arr.length; i++) {
+          const p = arr[i];
+          for (let j = i + 1; j < arr.length; j++) {
+            const q = arr[j]; let dx = p.x - q.x, dy = p.y - q.y; const d2 = dx * dx + dy * dy + 0.01;
+            if (d2 > 160000) continue;
+            const f = 1400 / d2; dx *= f; dy *= f; p.vx += dx; p.vy += dy; q.vx -= dx; q.vy -= dy;
+          }
+        }
+        for (const [a, b] of es) {
+          const p = nodes.get(a), q = nodes.get(b); const dx = q.x - p.x, dy = q.y - p.y;
+          const d = Math.sqrt(dx * dx + dy * dy) + 0.01, want = a === HUB || b === HUB ? 150 : 64, f = (d - want) * 0.02;
+          p.vx += dx / d * f; p.vy += dy / d * f; q.vx -= dx / d * f; q.vy -= dy / d * f;
+        }
+        for (const p of arr) {
+          if (p.id === HUB) { p.x = p.y = p.vx = p.vy = 0; continue; }
+          p.vx -= p.x * 0.004; p.vy -= p.y * 0.004;
+          const lim = 8 * cool + 0.5; const v = Math.hypot(p.vx, p.vy);
+          if (v > lim) { p.vx *= lim / v; p.vy *= lim / v; }
+          p.x += p.vx; p.y += p.vy; p.vx *= 0.6; p.vy *= 0.6;
+        }
+      }
+    }
+    // deeper sites: placed next to the site that led to them (a small cluster you see when you zoom in),
+    // or in the ring between the hub and the top sites; then nudged apart. The top sites do not move.
+    function placeDeep(iter) {
+      const deep = [...nodes.values()].filter((n) => n.tier !== 0 && n.id !== HUB);
+      let todo = deep.filter((n) => !n.placed);
+      for (let pass = 0; pass < 6 && todo.length; pass++) {
+        for (const n of todo) {
+          const ps = [...adj.get(n.id)].map((id) => nodes.get(id)).filter((p) => p && p.placed && p.id !== HUB);
+          if (!ps.length) continue;
+          const p = ps.sort((a, b) => b.tokens - a.tokens)[0], a = Math.random() * Math.PI * 2, d = 14 + Math.random() * 16;
+          n.x = p.x + Math.cos(a) * d; n.y = p.y + Math.sin(a) * d; n.placed = true;
+        }
+        todo = todo.filter((n) => !n.placed);
+      }
+      for (const n of todo) ring(n, 45, 300);
+      const all = [...nodes.values()];
+      for (let k = 0; k < iter; k++) {
+        for (const p of deep) {
+          for (const q of all) {
+            if (q === p) continue;
+            const dx = p.x - q.x, dy = p.y - q.y, d2 = dx * dx + dy * dy + 0.01;
+            if (d2 > 1600) continue;
+            const f = (q.tier === 0 || q.id === HUB ? 160 : 70) / d2; p.vx += dx * f; p.vy += dy * f;
+          }
+          for (const o of adj.get(p.id)) {
+            const q = nodes.get(o); if (!q || o === HUB) continue; // no pull to the hub: deep sites stay spread out
+            const dx = q.x - p.x, dy = q.y - p.y, d = Math.sqrt(dx * dx + dy * dy) + 0.01, want = 22, f = (d - want) * 0.03;
+            p.vx += dx / d * f; p.vy += dy / d * f;
+          }
+        }
+        for (const p of deep) { const v = Math.hypot(p.vx, p.vy); if (v > 3) { p.vx *= 3 / v; p.vy *= 3 / v; } p.x += p.vx; p.y += p.vy; p.vx *= 0.5; p.vy *= 0.5; }
+      }
+    }
+
+    function fit() {
+      // fitted to the hub and the top sites; deeper sites sit inside that area
+      let minX = -200, maxX = 200, minY = -200, maxY = 200;
+      for (const n of nodes.values()) if (n.tier === 0) { minX = Math.min(minX, n.x); maxX = Math.max(maxX, n.x); minY = Math.min(minY, n.y); maxY = Math.max(maxY, n.y); }
+      // The map fills the free space, measured from the text blocks on the page so it never runs under them.
+      // Wide screens: right of the title and the big number, above the map key. Narrow: between the buttons and the number.
+      const box = freeBox(); clip = { ...box };
+      const pad = 14; box.x0 += pad; box.x1 -= pad; box.y0 += pad; box.y1 -= pad;
+      const s = Math.min((box.x1 - box.x0) / (maxX - minX), (box.y1 - box.y0) / (maxY - minY), 2.2);
+      const cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
+      const prevZ = zoom(), wx = userMoved ? (W / 2 - view.x) / view.s : 0, wy = userMoved ? (H / 2 - view.y) / view.s : 0;
+      base = { s, x: cx - ((minX + maxX) / 2) * s, y: cy - ((minY + maxY) / 2) * s };
+      if (!userMoved) view = { ...base };
+      else { const ns = base.s * prevZ; view = { s: ns, x: W / 2 - wx * ns, y: H / 2 - wy * ns }; }
+      placeZoomUi(); dirty = true;
+    }
+    const sx = (n) => view.x + n.x * view.s, sy = (n) => view.y + n.y * view.s;
+    function freeBox() {
+      const c = cv.getBoundingClientRect();
+      // the box around an element's contents (its text), not the element: block elements span their whole column
+      const rect = (sel) => { const e = document.querySelector(sel); if (!e) return null; const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
+      const h1 = rect(".map-hero h1"), tag = rect(".map-tag"), cta = rect(".map-cta"), big = rect(".map-big"), row = rect(".map-row"), key = rect(".map-key");
+      if (wide()) {
+        // the text column: the widest of the title, tagline, buttons, big number and counters
+        const right = Math.max(...[h1, tag, cta, big, row].filter(Boolean).map((r) => r.right - c.left));
+        const keyTop = key && key.height ? key.top - c.top : H - 40;
+        return { x0: Math.max(W * 0.42, right + 48), x1: W - 28, y0: 84, y1: Math.min(H - 40, keyTop - 12) };
+      }
+      const top = cta ? cta.bottom - c.top + 18 : H * 0.41, bottom = big ? big.top - c.top - 18 : H * 0.68;
+      return { x0: 16, x1: W - 16, y0: top, y1: Math.max(top + 120, bottom) };
+    }
+    function placeZoomUi() {
+      if (!zoomUi) return;
+      const edge = document.querySelector(".map-bottom")?.getBoundingClientRect(), c = cv.getBoundingClientRect();
+      const right = wide() && edge ? edge.right - c.left : clip.x1;
+      zoomUi.style.left = (right - zoomUi.offsetWidth) + "px";
+      zoomUi.style.top = (wide() ? 32 : clip.y1 - zoomUi.offsetHeight) + "px";
+      zoomUi.querySelector("[data-z=reset]").disabled = !userMoved;
+    }
+
+    function resize() {
+      const r = cv.getBoundingClientRect(); dpr = Math.min(2, window.devicePixelRatio || 1);
+      W = r.width; H = r.height; cv.width = off.width = Math.round(W * dpr); cv.height = off.height = Math.round(H * dpr); fit(); dirty = true;
+    }
+    new ResizeObserver(resize).observe(cv);
+    document.fonts?.ready.then(resize);
+    setTimeout(resize, 3200); // after the opening scene's text has moved into place
+
+    function drawWeb(revealR) {
+      // background spider web: spokes from the hub and rings
+      const hub = nodes.get(HUB); if (!hub) return;
+      const cx = sx(hub), cy = sy(hub), R = Math.hypot(W, H) + Math.hypot(cx - W / 2, cy - H / 2);
+      if (revealR !== null) {
+        if (revealR <= 0) return;
+        ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, revealR, 0, 7); ctx.clip();
+      }
+      ctx.strokeStyle = "rgba(255,255,255,0.055)"; ctx.lineWidth = 1;
+      const spokes = 16;
+      ctx.beginPath();
+      for (let i = 0; i < spokes; i++) { const a = i / spokes * Math.PI * 2; ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); }
+      ctx.stroke();
+      const step = 64 * Math.max(0.7, view.s);
+      for (let ring = 1; ring * step < R; ring++) {
+        const rr = ring * step;
+        ctx.beginPath();
+        for (let i = 0; i <= spokes; i++) {
+          const a = i / spokes * Math.PI * 2, b = (i + 0.5) / spokes * Math.PI * 2;
+          const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.quadraticCurveTo(cx + Math.cos(b - Math.PI / spokes) * rr * 0.93, cy + Math.sin(b - Math.PI / spokes) * rr * 0.93, x, y);
+        }
+        ctx.stroke();
+      }
+      if (revealR !== null) {
+        ctx.restore();
+        // the weaving front: a thin ring growing outward
+        const k = clamp01(revealR / R);
+        ctx.strokeStyle = `rgba(255,255,255,${0.35 * (1 - k)})`; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, revealR, 0, 7); ctx.stroke();
+      }
+    }
+    function drawBot(x, y, size, t) {
+      ctx.save(); ctx.translate(x, y); const k = size / 100; ctx.scale(k, k); ctx.translate(-60, -64);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 8; ctx.lineCap = "round"; ctx.lineJoin = "round";
+      legs.forEach((p, i) => { ctx.save(); const w = Math.sin(t / 70 + i * 1.7) * 3; ctx.translate(0, w); ctx.stroke(p); ctx.restore(); });
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(60, 64, 25, 0, 7); ctx.fill();
+      ctx.fillStyle = "#000"; ctx.beginPath(); ctx.arc(60, 60, 11, 0, 7); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(64, 57, 4.5, 0, 7); ctx.fill();
+      ctx.restore();
+    }
+    const inClip = (x, y, m = 0) => x > clip.x0 - m && x < clip.x1 + m && y > clip.y0 - m && y < clip.y1 + m;
+    function draw(t) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      introNow = intro ? t - intro.t0 : null;
+      if (introNow !== null && introNow > INTRO_MS) introNow = null;
+      const it = introNow;
+      if (goal) { // zoom animation
+        const k = reduceMotion.matches ? 1 : 0.2;
+        view = { s: view.s + (goal.s - view.s) * k, x: view.x + (goal.x - view.x) * k, y: view.y + (goal.y - view.y) * k };
+        if (Math.abs(goal.s - view.s) < goal.s * 0.002 && Math.abs(goal.x - view.x) < 0.5) { view = goal; goal = null; }
+        dirty = true;
+      }
+      for (const n of nodes.values()) n.busy = false;
+      for (const sp of spiders.values()) { const n = nodes.get(sp.target); if (n) n.busy = true; }
+      cleanLive(t);
+      const revealR = it === null ? null : (1 - Math.pow(1 - clamp01((it - 850) / 1900), 2)) * Math.hypot(W, H);
+      drawWeb(revealR);
+      // everything on the map stays inside its own area, so zooming or dragging never covers the text
+      ctx = offCtx; ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+      ctx.save(); ctx.beginPath(); ctx.rect(clip.x0, clip.y0, clip.x1 - clip.x0, clip.y1 - clip.y0); ctx.clip();
+      // threads: slightly sagging curves
+      ctx.lineWidth = 1;
+      for (const [a, b] of edges) {
+        const p = nodes.get(a), q = nodes.get(b); if (!p || !q) continue;
+        const va = Math.min(alphaOf(p), alphaOf(q)); if (va <= 0.02) continue;
+        if ((a === HUB && q.tier !== 0 && !q.busy && q.tier !== 2) || (b === HUB && p.tier !== 0 && !p.busy && p.tier !== 2)) continue;
+        const x1 = sx(p), y1 = sy(p), x2 = sx(q), y2 = sy(q);
+        const hot = hover && (hover.id === a || hover.id === b);
+        const ea = it === null ? 1 : Math.min(nodeReveal(p, revealR), nodeReveal(q, revealR)); if (ea <= 0) continue;
+        const deep = p.tier !== 0 && p.id !== HUB || q.tier !== 0 && q.id !== HUB;
+        ctx.strokeStyle = hot ? "rgba(255,255,255,0.75)" : `rgba(255,255,255,${(deep ? 0.16 : 0.26) * ea * va})`;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.quadraticCurveTo((x1 + x2) / 2, (y1 + y2) / 2 + Math.hypot(x2 - x1, y2 - y1) * 0.08, x2, y2); ctx.stroke();
+      }
+      // pulses
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        const pu = pulses[i], age = (t - pu.t0) / 1400; if (age > 1) { pulses.splice(i, 1); continue; }
+        const n = nodes.get(pu.id); if (!n) continue;
+        ctx.strokeStyle = pu.kept ? `rgba(255,255,255,${0.9 * (1 - age)})` : `rgba(142,142,142,${0.7 * (1 - age)})`;
+        ctx.lineWidth = pu.kept ? 2 : 1;
+        ctx.beginPath(); ctx.arc(sx(n), sy(n), radius(n) + 4 + age * 34, 0, 7); ctx.stroke();
+      }
+      // nodes
+      for (const n of nodes.values()) {
+        const x = sx(n), y = sy(n); if (!inClip(x, y, 20)) continue;
+        const va = alphaOf(n); if (va <= 0.02) continue;
+        let r = radius(n);
+        if (it !== null) {
+          const k = n.id === HUB ? clamp01((it - 820) / 380) : nodeReveal(n, revealR);
+          if (k <= 0) continue;
+          r *= easeBack(k);
+        }
+        if (n.id === HUB) {
+          if (r < 7) { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); continue; }
+          ctx.fillStyle = "#000"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+          ctx.beginPath(); ctx.arc(x, y, r - 6, 0, 7); ctx.fillStyle = "#fff"; ctx.fill();
+          continue;
+        }
+        n.glow = Math.max(0, n.glow - 0.012);
+        ctx.globalAlpha = va;
+        if (n.docs > 0) {
+          if (n.glow > 0) { ctx.fillStyle = `rgba(255,255,255,${0.18 * n.glow})`; ctx.beginPath(); ctx.arc(x, y, r + 10 * n.glow + 4, 0, 7); ctx.fill(); }
+          ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(x, y, r + n.glow * 2, 0, 7); ctx.fill();
+        } else {
+          ctx.fillStyle = "#000"; ctx.strokeStyle = "rgba(142,142,142,0.9)"; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(x, y, Math.max(2.5, r), 0, 7); ctx.fill(); ctx.stroke();
+        }
+        if (n.busy && it === null) { // the site a crawler is reading right now
+          ctx.strokeStyle = "rgba(255,255,255,0.9)"; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.arc(x, y, r + 6 + Math.sin(t / 260) * 1.5, 0, 7); ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+      const la = it === null ? 1 : clamp01((it - 2200) / 600);
+      const taken = []; // label boxes already drawn: labels never overlap
+      const free = (b) => b.x0 >= clip.x0 && b.x1 <= clip.x1 && b.y0 >= clip.y0 && b.y1 <= clip.y1 && !taken.some((o) => b.x0 < o.x1 && b.x1 > o.x0 && b.y0 < o.y1 && b.y1 > o.y0);
+      // spiders first: each shows its name and the site it is on
+      const big = wide() ? 28 : 22;
+      for (const sp of spiders.values()) {
+        stepSpider(sp, t);
+        if (it !== null && it < 2100) continue;
+        drawBot(sp.x, sp.y, big, sp.moving ? t : 0);
+        const site = sp.target === HUB ? "" : sp.target;
+        ctx.font = '500 11px "Space Grotesk", sans-serif';
+        const l1 = "@" + sp.name + (teamNames.has(sp.name) ? " · team" : ""), w = Math.max(ctx.measureText(l1).width, ctx.measureText(site).width) + 4;
+        let bx = sp.x + big * 0.5, by = sp.y - 14, box = { x0: bx, y0: by - 11, x1: bx + w, y1: by + (site ? 14 : 2) };
+        if (!free(box)) { bx = sp.x - big * 0.5 - w; box = { x0: bx, y0: by - 11, x1: bx + w, y1: box.y1 }; }
+        taken.push(box);
+        ctx.fillStyle = `rgba(255,255,255,${0.9 * la})`; ctx.fillText(l1, bx, by);
+        if (site) { ctx.fillStyle = `rgba(160,160,160,${la})`; ctx.fillText(site, bx, by + 13); }
+      }
+      // site labels: the biggest visible sites, more of them as you zoom in, skipping any that would overlap
+      const z = zoom(), want = wide() ? Math.min(60, Math.round(8 * Math.pow(z, 1.4))) : (z > 1.4 ? Math.min(30, Math.round(3 * z)) : 0);
+      if (want) {
+        ctx.font = '500 12px "Space Grotesk", sans-serif'; ctx.fillStyle = `rgba(196,196,196,${0.9 * la})`;
+        const cand = [...nodes.values()].filter((n) => n.id !== HUB && !n.busy && n.tokens > 0 && alphaOf(n) > 0.6 && inClip(sx(n), sy(n)))
+          .sort((a, b) => b.tokens - a.tokens);
+        let shown = 0;
+        for (const n of cand) {
+          if (shown >= want) break;
+          const w = ctx.measureText(n.id).width, r = radius(n), y = sy(n);
+          let b = { x0: sx(n) + r + 6, y0: y - 8, x1: sx(n) + r + 6 + w, y1: y + 6 };
+          if (!free(b)) b = { x0: sx(n) - r - 6 - w, y0: y - 8, x1: sx(n) - r - 6, y1: y + 6 };
+          if (!free(b)) continue;
+          taken.push(b); ctx.fillText(n.id, b.x0, y + 4); shown++;
+        }
+      }
+      const hub = nodes.get(HUB);
+      if (hub && wide() && la > 0) { ctx.fillStyle = `rgba(255,255,255,${la})`; ctx.font = '700 13px "Space Grotesk", sans-serif'; ctx.textAlign = "center"; ctx.fillText("OKrawl dataset", sx(hub), sy(hub) + 16 * Math.min(1.8, Math.pow(z, 0.3)) + 20); ctx.textAlign = "start"; }
+      ctx.restore();
+      fadeEdges();
+      ctx = screenCtx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(off, 0, 0); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      if (it !== null && hub) drawIntroSpider(it, t, sx(hub), sy(hub));
+    }
+    function fadeEdges() {
+      // the map fades out over the last few pixels of its area instead of stopping at a hard line
+      const f = wide() ? 44 : 26, w = clip.x1 - clip.x0, h = clip.y1 - clip.y0;
+      if (w <= 2 * f || h <= 2 * f) return;
+      ctx.save(); ctx.globalCompositeOperation = "destination-in";
+      let g = ctx.createLinearGradient(clip.x0, 0, clip.x1, 0);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(f / w, "#000"); g.addColorStop(1 - f / w, "#000"); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      g = ctx.createLinearGradient(0, clip.y0, 0, clip.y1);
+      g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(f / h, "#000"); g.addColorStop(1 - f / h, "#000"); g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.restore();
+    }
+    function drawIntroSpider(it, t, hx, hy) {
+      // the big spider drops on its thread, sends out a pulse when it lands, then shrinks into the hub
+      const big = wide() ? 132 : 84;
+      const drop = easeOut(clamp01(it / 900));
+      const bounce = it > 900 && it < 1250 ? Math.sin((it - 900) / 350 * Math.PI) * 10 : 0;
+      const shrink = easeOut(clamp01((it - 1500) / 600));
+      const size = big + (24 - big) * shrink;
+      const y = -big + (hy + big) * drop - bounce;
+      const alpha = 1 - clamp01((it - 1850) / 300);
+      if (alpha <= 0) return;
+      if (!intro.pulsed && it > 880) { intro.pulsed = true; pulses.push({ id: HUB, t0: t, kept: true }); }
+      ctx.save(); ctx.globalAlpha = alpha;
+      ctx.strokeStyle = "rgba(255,255,255,0.8)"; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(hx, 0); ctx.lineTo(hx, y - size * 0.32); ctx.stroke();
+      drawBot(hx, y, size, it < 1500 ? t * 0.6 : 0);
+      ctx.restore();
+    }
+    // A site a crawler opens that is not on the map gets a temporary dot next to the hub, so the spider has somewhere
+    // to walk to. It goes away once no spider has been there for a while.
+    function liveNode(domain) {
+      const n = addNode(domain, { tier: 2 });
+      if (!n.placed) { ring(n, 105, 135); link(HUB, domain); }
+      return n;
+    }
+    function cleanLive(t) {
+      for (const n of [...nodes.values()]) {
+        if (n.tier !== 2 || n.busy) continue;
+        if (t - n.seen > 25000 && ![...spiders.values()].some((sp) => sp.at === n.id || (sp.moving && sp.route.includes(n.id)))) removeNode(n.id);
+      }
+    }
+    // spiders walk along threads (the shortest path in the graph)
+    function pathBetween(a, b) {
+      if (a === b) return [a];
+      const prev = new Map([[a, null]]), q = [a];
+      while (q.length) { const u = q.shift(); for (const v of adj.get(u) || []) if (!prev.has(v)) { prev.set(v, u); if (v === b) { q.length = 0; break; } q.push(v); } }
+      if (!prev.has(b)) return [a, b];
+      const out = []; for (let v = b; v !== null; v = prev.get(v)) out.unshift(v); return out;
+    }
+    function moveTo(name, domain, outcome, tokens) {
+      if (!nodes.has(HUB)) return;
+      const n0 = nodes.has(domain) ? nodes.get(domain) : liveNode(domain);
+      n0.seen = performance.now();
+      let sp = spiders.get(name);
+      if (!sp) {
+        const n = nodes.get(HUB); sp = { name, at: HUB, target: HUB, x: sx(n), y: sy(n), route: [], seg: 0, segT: 0, moving: false, onArrive: null };
+        spiders.set(name, sp);
+      }
+      sp.target = domain;
+      const arrive = () => {
+        const n = nodes.get(domain); if (!n || !outcome) return;
+        n.pages += 1; n.seen = performance.now();
+        if (outcome === "kept") { n.docs += 1; n.tokens += tokens || 0; n.glow = 1; if (n.tier === 0) maxTok = Math.max(maxTok, n.tokens); }
+        pulses.push({ id: domain, t0: performance.now(), kept: outcome === "kept" }); dirty = true;
+      };
+      if (reduceMotion.matches) { sp.at = domain; sp.moving = false; arrive(); dirty = true; return; }
+      if (sp.at === domain && !sp.moving) { arrive(); return; }
+      const from = sp.moving ? sp.route[sp.route.length - 1] : sp.at;
+      sp.route = pathBetween(nodes.has(from) ? from : HUB, domain);
+      if (sp.moving || !nodes.has(sp.at)) sp.route.unshift(null); // start from where the spider is now
+      sp.fromW = { x: (sp.x - view.x) / view.s, y: (sp.y + 9 - view.y) / view.s };
+      sp.seg = 0; sp.segT = performance.now(); sp.moving = true; sp.onArrive = arrive;
+    }
+    function stepSpider(sp, t) {
+      if (!sp.moving) {
+        const n = nodes.get(sp.at) || nodes.get(HUB); if (!n) return;
+        // several spiders resting on one site (often the hub) fan out around it instead of piling up
+        const here = [...spiders.values()].filter((o) => !o.moving && o.at === sp.at), i = here.indexOf(sp);
+        if (here.length < 2) { sp.x = sx(n); sp.y = sy(n) - radius(n) - 9; return; }
+        const a = -Math.PI / 2 + (i - (here.length - 1) / 2) * 1.1, d = radius(n) + (wide() ? 20 : 14);
+        sp.x = sx(n) + Math.cos(a) * d; sp.y = sy(n) + Math.sin(a) * d;
+        return;
+      }
+      const segs = sp.route.length - 1;
+      const end = () => { sp.moving = false; sp.at = nodes.has(sp.route[segs]) ? sp.route[segs] : HUB; sp.onArrive?.(); };
+      if (segs <= 0) { sp.route = [sp.route[0] ?? sp.at]; return end(); }
+      const from = sp.seg === 0 && sp.route[0] === null ? sp.fromW : nodes.get(sp.route[sp.seg]);
+      const to = nodes.get(sp.route[sp.seg + 1]);
+      if (!from || !to) return end(); // a site left the map mid-walk
+      const len = Math.hypot((to.x - from.x) * view.s, (to.y - from.y) * view.s);
+      const dur = Math.max(260, Math.min(1400, len / 0.32) / Math.max(1, segs / 3));
+      const k = Math.min(1, (t - sp.segT) / dur), e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      sp.x = view.x + (from.x + (to.x - from.x) * e) * view.s; sp.y = view.y + (from.y + (to.y - from.y) * e) * view.s - 9;
+      if (k >= 1) { sp.seg++; sp.segT = t; if (sp.seg >= segs) end(); }
+    }
+    function loop(t) {
+      if (!reduceMotion.matches || dirty || goal) { draw(t); dirty = false; }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+
+    /* ---- exploring: drag to move, pinch / ctrl+wheel / buttons to zoom, tap a site to zoom into it ---- */
+    function zoomAt(px, py, factor, animate = true) {
+      const from = goal || view;
+      const s = Math.max(base.s, Math.min(base.s * MAX_Z, from.s * factor)), k = s / from.s;
+      const next = { s, x: px - (px - from.x) * k, y: py - (py - from.y) * k };
+      if (s <= base.s * 1.001) { resetView(animate); return; }
+      userMoved = true;
+      if (animate && !reduceMotion.matches) goal = next; else { view = next; goal = null; }
+      afterMove();
+    }
+    function resetView(animate = true) {
+      userMoved = false;
+      if (animate && !reduceMotion.matches) goal = { ...base }; else { view = { ...base }; goal = null; }
+      afterMove();
+    }
+    function afterMove() {
+      dirty = true;
+      cv.style.touchAction = userMoved ? "none" : "pan-y"; // once zoomed in, one finger moves the map instead of the page
+      if (zoomUi) zoomUi.querySelector("[data-z=reset]").disabled = !userMoved;
+      tip.style.display = "none";
+    }
+    const center = () => [(clip.x0 + clip.x1) / 2, (clip.y0 + clip.y1) / 2];
+    zoomUi?.addEventListener("click", (ev) => {
+      const b = ev.target.closest("button"); if (!b) return;
+      if (b.dataset.z === "in") zoomAt(...center(), 1.8);
+      else if (b.dataset.z === "out") zoomAt(...center(), 1 / 1.8);
+      else resetView();
+    });
+    cv.addEventListener("wheel", (ev) => {
+      // a plain wheel scrolls the page; a trackpad pinch (ctrlKey) or ctrl/⌘ + wheel zooms the map
+      if (!(ev.ctrlKey || ev.metaKey) || introNow !== null) return;
+      ev.preventDefault();
+      const r = cv.getBoundingClientRect();
+      zoomAt(ev.clientX - r.left, ev.clientY - r.top, Math.exp(-ev.deltaY * 0.01), false);
+    }, { passive: false });
+
+    const ptrs = new Map(); let drag = null, pinch = null;
+    const local = (ev) => { const r = cv.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top]; };
+    function nodeAt(mx, my) {
+      let best = null, bd = 14;
+      for (const n of nodes.values()) {
+        if (alphaOf(n) < 0.5 || !inClip(sx(n), sy(n))) continue;
+        const d = Math.hypot(sx(n) - mx, sy(n) - my); if (d < bd + radius(n)) { bd = d; best = n; }
+      }
+      return best;
+    }
+    function showTip(n, mx, my) {
+      hover = n; dirty = true;
+      if (!n) { tip.style.display = "none"; return; }
+      const reading = [...spiders.values()].filter((sp) => sp.target === n.id).map((sp) => "@" + sp.name);
+      tip.replaceChildren(el("b", null, n.id === HUB ? "OKrawl dataset" : n.id),
+        el("span", null, n.id === HUB ? "Where every kept page ends up" : `${fmt(n.pages)} pages read · ${fmt(n.docs)} kept · ${fmt(n.tokens)} tokens`));
+      if (reading.length) tip.appendChild(el("span", null, (n.id === HUB ? "" : "Being read now by ") + reading.join(", ")));
+      tip.style.display = "block";
+      tip.style.left = Math.max(8, Math.min(mx + 16, W - tip.offsetWidth - 8)) + "px"; tip.style.top = Math.max(8, my - 52 - (reading.length ? 20 : 0)) + "px";
+    }
+    cv.addEventListener("pointerdown", (ev) => {
+      if (introNow !== null) return;
+      const [mx, my] = local(ev);
+      ptrs.set(ev.pointerId, [mx, my]);
+      if (ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()];
+        pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: view.s }; drag = null;
+      } else if (ptrs.size === 1) {
+        drag = { x: mx, y: my, vx: view.x, vy: view.y, moved: false, id: ev.pointerId };
+      }
+    });
+    cv.addEventListener("pointermove", (ev) => {
+      const [mx, my] = local(ev);
+      if (ptrs.has(ev.pointerId)) ptrs.set(ev.pointerId, [mx, my]);
+      if (pinch && ptrs.size === 2) {
+        const [a, b] = [...ptrs.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        zoomAt((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (pinch.s * d / pinch.d) / view.s, false);
+        return;
+      }
+      if (drag && drag.id === ev.pointerId) {
+        const dx = mx - drag.x, dy = my - drag.y;
+        if (!drag.moved && Math.hypot(dx, dy) > 5) { drag.moved = true; try { cv.setPointerCapture(ev.pointerId); } catch {} cv.classList.add("grabbing"); }
+        if (drag.moved && (userMoved || ev.pointerType === "mouse")) {
+          goal = null; view = { ...view, x: drag.vx + dx, y: drag.vy + dy }; userMoved = true; afterMove();
+        }
+        return;
+      }
+      if (ev.pointerType === "mouse") showTip(nodeAt(mx, my), mx, my);
+    });
+    function endPointer(ev) {
+      const [mx, my] = local(ev);
+      const wasTap = drag && drag.id === ev.pointerId && !drag.moved && !pinch;
+      ptrs.delete(ev.pointerId);
+      if (ptrs.size < 2) pinch = null;
+      if (drag && drag.id === ev.pointerId) { drag = null; cv.classList.remove("grabbing"); }
+      if (wasTap && ev.type === "pointerup") {
+        // tap or click on a site: zoom in on it and show what it is
+        const n = nodeAt(mx, my);
+        if (n) { if (zoom() < MAX_Z * 0.9) zoomAt(sx(n), sy(n), 2.2); else showTip(n, mx, my); setTimeout(() => showTip(nodes.get(n.id), sx(n), sy(n)), reduceMotion.matches ? 0 : 450); }
+        else if (ev.pointerType !== "mouse") showTip(null);
+      }
+    }
+    cv.addEventListener("pointerup", endPointer);
+    cv.addEventListener("pointercancel", endPointer);
+    cv.addEventListener("pointerleave", (ev) => { if (ev.pointerType === "mouse" && !drag) { hover = null; tip.style.display = "none"; dirty = true; } });
+    cv.addEventListener("dblclick", (ev) => ev.preventDefault());
+
+    const domainOf = (u) => { try { return new URL(u).host; } catch { return null; } };
+    return {
+      setGraph(g) {
+        const first = nodes.size === 0;
+        addNode(HUB);
+        // the site list changes over time: drop sites that left it (sites being read stay as temporary dots)
+        const keep = new Set(g.nodes.map((n) => n.id)); keep.add(HUB);
+        for (const id of [...nodes.keys()]) {
+          if (keep.has(id)) continue;
+          const n = nodes.get(id);
+          if ([...spiders.values()].some((sp) => sp.target === id || sp.at === id || (sp.moving && sp.route.includes(id)))) {
+            if (n.tier !== 2) { n.tier = 2; for (const o of [...adj.get(id)]) if (o !== HUB) { adj.get(o)?.delete(id); adj.get(id).delete(o); } edges = edges.filter(([a, b]) => !(a === id && b !== HUB) && !(b === id && a !== HUB)); link(HUB, id); }
+          } else removeNode(id);
+        }
+        g.nodes.forEach((n, i) => {
+          const ex = nodes.get(n.id), tier = (n.tier ?? (i < TOP ? 0 : 1));
+          // do not lower counts that live events have raised
+          const counts = ex ? { pages: Math.max(ex.pages, n.pages), docs: Math.max(ex.docs, n.docs), tokens: Math.max(ex.tokens, n.tokens) } : { pages: n.pages, docs: n.docs, tokens: n.tokens };
+          const node = addNode(n.id, { ...counts, tier });
+          if (ex && ex.tier !== tier) node.placed = false; // moved between the top sites and the deeper ones: lay out again
+        });
+        for (const [a, b] of g.edges) if (nodes.has(a) && nodes.has(b)) link(a, b);
+        maxTok = Math.max(1, ...[...nodes.values()].filter((n) => n.tier === 0).map((n) => n.tokens || 0));
+        relaxTop(first ? 320 : 40);
+        placeDeep(first ? 70 : 20);
+        fit();
+        const top = [...nodes.values()].filter((n) => n.tier === 0).length;
+        $("map-summary").textContent = `Map of the ${top} sites with the most text in OKrawl's dataset; zoom in to see ${nodes.size - 1 - top} more.`;
+      },
+      setCrawlers(list) {
+        teamNames.clear(); for (const c of list) if (c.team) teamNames.add(c.name);
+        for (const c of list) if (c.status === "running" && c.current_url) { const d = domainOf(c.current_url); if (d) moveTo(c.name, d, null); }
+        $("map-crawlers").textContent = fmt(list.filter((c) => c.status === "running").length);
+      },
+      onEvent(e) { const d = domainOf(e.url); if (d) moveTo(e.name, d, e.outcome, e.tokens); },
+    };
+  })();
+
+  /* ---- reader window: the spider reads the page word by word ---- */
+  const VERDICT = {
+    kept: ["Kept", (e) => e.tokens ? `+${fmt(e.tokens)} tokens to the dataset` : "Added to the dataset"],
+    offtopic: ["Off-topic", () => "Not about crypto, dropped"],
+    duplicate: ["Already kept", () => "Same text is in the dataset"],
+    near_duplicate: ["Near copy", () => "Almost the same as a kept page"],
+    thin: ["Too short", () => "Not enough text to learn from"],
+    robots: ["Blocked", () => "The site asked crawlers to stay out"],
+    error: ["Couldn't load", () => "The page didn't open"],
+  };
+  const reader = { queue: [], history: [], busy: false, spider: null };
+  function readerPush(e, fresh) {
+    if (!e.excerpt && !["robots", "error"].includes(e.outcome)) return;
+    reader.history.push(e); if (reader.history.length > 30) reader.history.shift();
+    if (fresh) { reader.queue.push(e); if (reader.queue.length > 3) reader.queue.shift(); }
+    if (!reader.busy) readerNext();
+  }
+  function readerNext() {
+    let e = reader.queue.shift();
+    if (!e && reader.history.length) e = reader.history[Math.floor(Math.random() * reader.history.length)];
+    if (!e) { reader.busy = false; return; }
+    reader.busy = true; readPage(e);
+  }
+  const STOP = new Set(["of", "a", "an", "the", "and", "to", "in", "on", "by", "as", "for"]);
+  const wordKey = (w) => w.toLowerCase().replace(/['’]s\b/g, "").replace(/[^a-z0-9-]/g, "");
+  // Big spider: six legs step separately (tripod gait) and the body bobs slightly.
+  function makeSpider() {
+    const NS = "http://www.w3.org/2000/svg";
+    const wrap = el("div", "spider-wrap");
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "0 0 120 110"); svg.setAttribute("class", "spider"); svg.setAttribute("aria-hidden", "true");
+    // [hip x, hip y, path, group, is front leg]
+    const legs = [
+      [44, 50, "M44 50 L24 30 L10 42", "a", true], [42, 58, "M42 58 L16 54 L4 70", "b", false], [45, 66, "M45 66 L28 84 L20 102", "a", false],
+      [76, 50, "M76 50 L96 30 L110 42", "b", true], [78, 58, "M78 58 L104 54 L116 70", "a", false], [75, 66, "M75 66 L92 84 L100 102", "b", false],
+    ];
+    for (const [hx, hy, d, grp, front] of legs) {
+      const p = document.createElementNS(NS, "path");
+      p.setAttribute("d", d); p.setAttribute("class", `leg ${grp}${front ? " front" : ""}${hx > 60 ? " r" : ""}`);
+      p.style.transformOrigin = `${hx}px ${hy}px`; svg.appendChild(p);
+    }
+    const body = document.createElementNS(NS, "g"); body.setAttribute("class", "body");
+    body.innerHTML = '<circle cx="60" cy="60" r="21" fill="#fff"/><circle cx="60" cy="55" r="9.5" fill="#000"/><circle cx="63.5" cy="51.5" r="3.8" fill="#fff"/>';
+    svg.appendChild(body); wrap.appendChild(svg);
+    return { wrap, svg };
+  }
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  let readToken = 0;
+
+  async function readPage(e) {
+    const my = ++readToken;
+    const view = $("r-view"), art = $("r-art"), text = $("r-text"), chips = $("r-chips"), v = $("r-verdict");
+    const [host, path] = splitUrl(e.url);
+    // 1) page loading: the tab spins, the address is typed, the load bar fills
+    $("r-fav").className = "fav spin"; $("r-fav").textContent = "";
+    $("r-tab").textContent = "Loading…";
+    const addr = $("r-addr"); addr.children[0].textContent = host; addr.children[1].textContent = path; addr.title = e.url;
+    $("r-who").replaceChildren(document.createTextNode("crawler "), el("b", null, "@" + e.name));
+    $("r-time").textContent = clock(e.ts);
+    $("r-site").textContent = host.replace(/^www\./, "");
+    v.className = "verdict"; chips.replaceChildren(); art.classList.add("loading");
+    const load = $("r-load"); load.style.transition = "none"; load.style.width = "0"; load.style.opacity = "1"; void load.offsetWidth;
+    load.style.transition = ""; load.style.width = "100%";
+    await wait(reduceMotion.matches ? 0 : 520); if (my !== readToken) return;
+    load.style.opacity = "0";
+    $("r-fav").className = "fav"; $("r-fav").textContent = host[0] ? host[0].toUpperCase() : "";
+    $("r-tab").textContent = e.title || host;
+    $("r-title").textContent = e.title || host;
+
+    // 2) split the text into words
+    const termOf = new Map();  // word -> the term it belongs to (e.g. "contracts" -> "smart contracts")
+    for (const t of (e.terms || [])) for (const w of t.split(/\s+/).map(wordKey)) if (w.length > 1 && !STOP.has(w) && !termOf.has(w)) termOf.set(w, t);
+    const hitWords = new Set(termOf.keys());
+    const body = e.excerpt || (e.outcome === "robots" ? "This site's robots.txt asks crawlers not to read this page, so OKrawl leaves it alone." : "The page didn't load, so there was nothing to read.");
+    text.replaceChildren(); const words = [];
+    for (const part of body.split(/(\s+)/)) {
+      if (!part) continue;
+      if (/^\s+$/.test(part)) { text.appendChild(document.createTextNode(" ")); continue; }
+      const sp = el("span", "w", part); sp.dataset.hit = hitWords.has(wordKey(part)) ? "1" : ""; words.push(sp); text.appendChild(sp);
+    }
+    art.classList.remove("loading");
+
+    // 3) the spider
+    if (!reader.spider) { reader.spider = makeSpider(); }
+    const { wrap, svg } = reader.spider; view.appendChild(wrap);
+    let found = 0, lastX = null; const seen = new Set();
+    const foundEl = $("r-found");
+    const setFound = () => foundEl.replaceChildren(el("b", null, String(found)), document.createTextNode(found === 1 ? " term" : " terms"));
+    setFound();
+    const rel = (node) => { const a = node.getBoundingClientRect(), b = view.getBoundingClientRect(); return { x: a.left - b.left, y: a.top - b.top, w: a.width, h: a.height }; };
+    const W = () => wrap.offsetWidth, H = () => wrap.offsetHeight;
+    const goTo = (x, y, far) => {
+      if (lastX !== null) svg.classList.toggle("flip", x < lastX - 2);
+      wrap.classList.toggle("far", !!far); lastX = x;
+      wrap.style.transform = `translate(${x}px, ${y}px)`;
+    };
+    const overWord = (sp) => { const r = rel(sp); return [r.x + r.w / 2 - W() / 2, r.y - H() * 0.62]; };
+    const termKey = (sp) => termOf.get(wordKey(sp.textContent)) || wordKey(sp.textContent);
+    const pick = async (sp) => {
+      const term = termKey(sp);
+      const word = sp.textContent.replace(/[.,;:!?)(…]+$/g, "").replace(/^[(]+/, "").replace(/['’]s$/, "");
+      const label = term.includes(" ") ? term : word;
+      const chip = el("span", null, label);
+      if (reduceMotion.matches) { chips.appendChild(chip); return; }
+      svg.classList.add("grab");
+      const from = rel(sp), fig = $("reader").getBoundingClientRect(), vb = view.getBoundingClientRect();
+      const fly = el("span", "fly", label); fly.style.left = from.x + "px"; fly.style.top = from.y + "px"; view.appendChild(fly);
+      const target = chips.getBoundingClientRect();
+      const lastChip = chips.lastElementChild ? chips.lastElementChild.getBoundingClientRect() : null;
+      const tx = (lastChip ? lastChip.right + 8 : target.left) - vb.left - from.x, ty = target.top - vb.top - from.y + 2;
+      await wait(180); svg.classList.remove("grab");
+      const anim = fly.animate([{ transform: "translate(0,0) scale(1)", opacity: 1 }, { transform: `translate(${tx * 0.5}px, ${ty * 0.35}px) scale(1.15)`, opacity: 1, offset: 0.35 },
+                                { transform: `translate(${tx}px, ${ty}px) scale(.9)`, opacity: 0.2 }], { duration: 650, easing: "cubic-bezier(.5,0,.3,1)" });
+      anim.onfinish = () => { fly.remove(); chips.appendChild(chip); while (chips.scrollWidth > chips.clientWidth && chips.children.length > 1) chips.firstElementChild.remove(); };
+    };
+    const finish = () => {
+      svg.classList.remove("walk");
+      const [label, sub] = VERDICT[e.outcome] || [e.outcome, () => ""];
+      v.className = "verdict on" + (e.outcome === "kept" ? " kept" : "");
+      v.children[0].textContent = label; v.children[1].textContent = sub(e);
+      setTimeout(readerNext, reduceMotion.matches ? 6500 : 2600);
+    };
+
+    if (reduceMotion.matches || !words.length) {
+      for (const sp of words) { sp.classList.add("read"); if (sp.dataset.hit) { sp.classList.add("hit"); const k = termKey(sp); if (!seen.has(k)) { seen.add(k); found++; pick(sp); } } }
+      setFound(); wrap.classList.remove("far"); wrap.style.transition = "none";
+      wrap.style.transform = `translate(${view.clientWidth - W() - 20}px, 12px)`; finish(); return;
+    }
+    // walks in from the left edge of the page
+    const [sx0, sy0] = overWord(words[0]);
+    wrap.style.transition = "none"; svg.classList.remove("flip"); lastX = null;
+    wrap.style.transform = `translate(${-W()}px, ${sy0}px)`; void wrap.offsetWidth; wrap.style.transition = "";
+    svg.classList.add("walk"); goTo(sx0, sy0, true);
+    await wait(560); if (my !== readToken) return;
+
+    const stepMs = Math.max(70, Math.min(140, 7000 / words.length));
+    let prevTop = null;
+    for (const sp of words) {
+      if (my !== readToken) return;
+      const r = rel(sp); const newLine = prevTop !== null && Math.abs(r.y - prevTop) > 4; prevTop = r.y;
+      const [x, y] = overWord(sp); goTo(x, y, newLine);
+      if (newLine) await wait(420);
+      await wait(stepMs);
+      sp.classList.add("read");
+      if (sp.dataset.hit) {
+        sp.classList.add("hit");
+        const k = termKey(sp);
+        if (!seen.has(k)) { seen.add(k); found++; setFound(); svg.classList.remove("walk"); await pick(sp); await wait(260); svg.classList.add("walk"); }
+      }
+    }
+    finish();
+  }
+
+  /* ---- feed ---- */
+  const feed = $("feed"); const MAX_ROWS = 80; let lastId = 0;
+  function addEvent(e, fresh) {
+    if (e.id <= lastId) return; lastId = e.id;
+    readerPush(e, fresh);
+    if (fresh) webMap.onEvent(e);
+    const r = el("div", "row " + (e.outcome === "kept" ? "kept" : "") + (fresh && !reduceMotion.matches ? " fresh" : ""));
+    const tag = el("span", "tag " + (e.outcome === "kept" ? "kept" : ""), OUTCOME[e.outcome] || e.outcome);
+    const u = el("span", "u", e.url.replace(/^https?:\/\//, "")); u.title = e.url;
+    r.append(el("span", "t", clock(e.ts)), el("span", "c", e.name), el("span", null), u);
+    r.children[2].appendChild(tag);
+    feed.prepend(r);
+    while (feed.children.length > MAX_ROWS) feed.lastChild.remove();
+    // update the crawler's lane at once: it moved to the next page
+  }
+
+  /* ---- stats ---- */
+  const bigTween = { target: 0, start: null, done: false };
+  function bigCount(v) {
+    bigTween.target = v;
+    const hero = document.querySelector(".map-hero");
+    if (bigTween.done || !hero.classList.contains("intro") || reduceMotion.matches) { $("map-tokens").textContent = fmt(v); bigTween.done = true; return; }
+    if (bigTween.start !== null) return;
+    bigTween.start = Math.max(performance.now(), 2050);
+    const step = (now) => {
+      const k = clamp01Glob((now - bigTween.start) / 1500), e = 1 - Math.pow(1 - k, 4);
+      $("map-tokens").textContent = fmt(Math.round(bigTween.target * e));
+      if (k < 1) requestAnimationFrame(step); else bigTween.done = true;
+    };
+    requestAnimationFrame(step);
+  }
+  const clamp01Glob = (v) => Math.max(0, Math.min(1, v));
+  function renderStats(s) {
+    $("tokens").textContent = fmt(s.dataset_tokens);
+    bigCount(s.dataset_tokens);
+    $("map-pages").textContent = fmt(s.pages_read);
+    $("map-sites").textContent = fmt(s.domains);
+    webMap.setCrawlers(s.crawlers);
+    $("pages").textContent = fmt(s.pages_read);
+    $("docs").textContent = fmt(s.docs_kept);
+    $("domains").textContent = fmt(s.domains);
+    $("rate").textContent = String(s.pages_per_min);
+    $("live-text").textContent = (demoMode ? "Demo: " : "") + (s.crawlers_awake === 1 ? "1 crawler reading" : `${s.crawlers_awake} crawlers reading`);
+    $("live").classList.toggle("off", !s.crawlers_awake);
+
+    const o = s.outcomes || {}; const total = Object.values(o).reduce((a, b) => a + b, 0) || 1;
+    const parts = { kept: o.kept || 0, offtopic: o.offtopic || 0, dup: (o.duplicate || 0) + (o.near_duplicate || 0),
+                    other: (o.thin || 0) + (o.error || 0) + (o.robots || 0) };
+    const bar = $("split-bar"); bar.replaceChildren(); const legend = $("split-legend"); legend.replaceChildren();
+    for (const [k, label, color] of SPLIT) {
+      const sp = el("span"); sp.style.width = (100 * parts[k] / total) + "%"; sp.style.background = color; bar.appendChild(sp);
+      const li = el("span"); const sw = el("span", "sw"); sw.style.background = color; if (k === "other") sw.style.outline = "1px solid #5a5a5a";
+      li.append(sw, document.createTextNode(`${label} ${Math.round(100 * parts[k] / total)}%`)); legend.appendChild(li);
+    }
+    bar.setAttribute("aria-label", `${Math.round(100 * parts.kept / total)}% of pages kept`);
+
+    const lad = $("ladder"); lad.replaceChildren();
+    for (const m of s.models) {
+      const r = el("div", "rung" + (m.progress >= 1 ? " done" : ""));
+      const n = el("div", "name", m.name); n.appendChild(el("small", null, m.params + " parameters"));
+      const right = el("div"); const meter = el("div", "meter"); const fill = el("i"); fill.style.width = (m.progress * 100) + "%"; meter.appendChild(fill);
+      meter.setAttribute("role", "progressbar"); meter.setAttribute("aria-valuemin", "0"); meter.setAttribute("aria-valuemax", "100");
+      meter.setAttribute("aria-valuenow", String(Math.round(m.progress * 100))); meter.setAttribute("aria-label", m.name + " data progress");
+      const need = el("div", "need"); need.append(el("span", null, `${fmt(Math.min(s.dataset_tokens, m.tokens_needed))} of ${fmt(m.tokens_needed)} tokens`), el("span", null, m.progress >= 1 ? "Ready to train" : Math.floor(m.progress * 100) + "%"));
+      right.append(meter, need); r.append(n, right); lad.appendChild(r);
+    }
+
+    const tb = $("board"); tb.replaceChildren();
+    if (!s.crawlers.length) {
+      const tr = el("tr"); const td = el("td", null, "No crawlers yet."); td.colSpan = 8; tr.appendChild(td); tb.appendChild(tr);
+    }
+    s.crawlers.forEach((c, i) => {
+      const tr = el("tr", c.team ? "team" : null);
+      const name = el("div", "cname"); const dot = el("span", "status-dot" + (c.status === "running" ? " on" : ""));
+      dot.setAttribute("aria-label", c.status === "running" ? "reading" : "resting"); dot.setAttribute("role", "img");
+      const a = el("a", null, c.name); a.href = "crawler.html?id=" + encodeURIComponent(c.id);
+      if (demoMode) a.removeAttribute("href");
+      name.append(dot, a, el("span", "ctag" + (c.team ? "" : " community"), c.team ? "Team" : "Community"));
+      const share = el("div", "share"); const m = el("div", "meter"); const f = el("i"); f.style.width = (c.share * 100) + "%"; m.appendChild(f);
+      share.append(m, el("span", null, (c.share * 100).toFixed(1) + "%"));
+      const cells = [el("td", "rank", String(i + 1)), el("td"), el("td", null, c.owner || (c.team ? "OKrawl team" : "—")), el("td", "num", fmt(c.pages)),
+                     el("td", "num", fmt(c.docs)), el("td", "num", fmt(c.tokens)), el("td", "num"),
+                     el("td", "num earned", c.team ? "—" : okb(c.earned))];
+      if (c.team) cells[7].title = "Team crawlers earn no rewards";
+      cells[1].appendChild(name); cells[6].appendChild(share); tr.append(...cells); tb.appendChild(tr);
+    });
+    const rw = s.rewards || { earned: "0", days: 0 };
+    if (rw.days > 0) {
+      const line = $("board-earned"); line.replaceChildren(document.createTextNode("Crawlers have earned "),
+        el("b", null, okb(rw.earned) + " OKB"), document.createTextNode(` in total over ${rw.days} ${rw.days === 1 ? "day" : "days"}. A crawler's total never drops when its owner claims.`));
+    }
+    renderLanes(s.crawlers);
+  }
+
+  /* ---- live connection ---- */
+  async function start() {
+    try {
+      const [s, evs] = await Promise.all([fetch(API + "/api/stats").then(okJson), fetch(API + "/api/events?limit=60").then(okJson)]);
+      try { webMap.setGraph(await fetch(API + "/api/graph").then(okJson)); } catch {}
+      setInterval(async () => { try { webMap.setGraph(await fetch(API + "/api/graph").then(okJson)); } catch {} }, 30000);
+      renderStats(s); evs.forEach((e) => addEvent(e, false));
+      const es = new EventSource(API + "/api/stream?after=" + lastId);
+      es.addEventListener("page", (m) => addEvent(JSON.parse(m.data), true));
+      es.addEventListener("stats", (m) => renderStats(JSON.parse(m.data)));
+      es.onerror = () => { $("live").classList.add("off"); $("live-text").textContent = "Reconnecting"; };
+    } catch (err) {
+      runDemo();
+    }
+  }
+  const API = (document.querySelector('meta[name="okrawl-api"]')?.content || "").replace(/\/+$/, "");
+  const okJson = (r) => { if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) throw new Error("no api"); return r.json(); };
+
+  /* ---- demo: clearly marked sample data when there is no API (e.g. previews) ---- */
+  function runDemo() {
+    demoMode = true;
+    $("demo").classList.add("on");
+    const PAGES = [
+      ["https://ethereum.org/en/developers/docs/evm/", "kept"], ["https://docs.uniswap.org/contracts/v4/overview", "kept"],
+      ["https://bitcoin.org/bitcoin.pdf", "kept"], ["https://docs.chain.link/data-feeds", "kept"],
+      ["https://eips.ethereum.org/EIPS/eip-1559", "kept"], ["https://docs.soliditylang.org/en/latest/types.html", "kept"],
+      ["https://web3.okx.com/xlayer/docs/developer/build-on-xlayer/about-xlayer", "kept"], ["https://docs.optimism.io/stack/getting-started", "kept"],
+      ["https://docs.aave.com/developers/core-contracts/pool", "kept"], ["https://docs.arbitrum.io/how-arbitrum-works/inside-arbitrum-nitro", "kept"],
+      ["https://ethereum.org/en/privacy-policy/", "offtopic"], ["https://docs.uniswap.org/contracts/v4/overview?ref=nav", "duplicate"],
+      ["https://blog.example-defi.io/ama-recap-mirror", "near_duplicate"], ["https://docs.chain.link/careers", "offtopic"],
+      ["https://forum.example-dao.org/login", "robots"], ["https://docs.solana.com/terminology", "kept"],
+      ["https://eips.ethereum.org/EIPS/eip-4844", "kept"], ["https://docs.aave.com/faq/", "thin"],
+    ];
+    // Demo excerpts were written for OKrawl, not copied from the sites.
+    const DOCS = {
+      "ethereum.org/en/developers/docs/evm/": ["The Ethereum Virtual Machine", "The EVM is the runtime that executes smart contracts on Ethereum. Every validator runs the same bytecode and must reach the same result, so each opcode has a fixed gas cost. Contracts written in Solidity compile to EVM bytecode, keep their data in storage slots and pay gas fees for every write, which is why careful developers pack state tightly…", ["ethereum", "evm", "smart contracts", "solidity", "validator", "gas fees"]],
+      "docs.uniswap.org/contracts/v4/overview": ["Uniswap v4 overview", "Version 4 keeps every liquidity pool inside a single contract and lets pool creators attach hooks that run before or after a swap. Liquidity providers still earn fees on each trade, and slippage still depends on pool depth, but a hook can add limit orders, dynamic fees or on-chain oracles without forking the AMM…", ["uniswap", "liquidity pool", "amm", "slippage", "on-chain", "oracle"]],
+      "bitcoin.org/bitcoin.pdf": ["Bitcoin: A Peer-to-Peer Electronic Cash System", "A purely peer-to-peer version of electronic cash would let payments go straight from one party to another without a bank. Digital signatures solve part of the problem, but the real difficulty is double spending. The proposal is a chain of blocks secured by proof of work, where the longest chain is the record everyone accepts…", ["bitcoin", "proof of work", "blockchain", "decentralized"]],
+      "docs.chain.link/data-feeds": ["Price data feeds", "Data feeds bring off-chain prices into smart contracts. A network of independent oracle nodes reports each price, and the contract stores the median, so a single faulty node can't move it. DeFi protocols such as lending markets read these feeds to value collateral and decide when a loan can be liquidated…", ["off-chain", "smart contracts", "oracle", "defi", "chainlink"]],
+      "eips.ethereum.org/EIPS/eip-1559": ["EIP-1559: Fee market change", "Instead of a first-price auction, each block has a base fee that rises when blocks are full and falls when they are empty. The base fee is burned, and users add a small tip for the validator. Wallets can estimate gas fees more reliably, and ETH supply growth slows whenever network demand is high…", ["ethereum", "validator", "gas fees", "wallet"]],
+      "docs.soliditylang.org/en/latest/types.html": ["Types in Solidity", "Solidity is statically typed, so every variable's type is known when the contract compiles. Value types such as uint256, address and bool are copied when assigned, while arrays and structs can live in storage or memory. Choosing the right location changes how much gas a smart contract call costs on the EVM…", ["solidity", "smart contract", "evm"]],
+      "web3.okx.com/xlayer/docs/developer/build-on-xlayer/about-xlayer": ["About X Layer", "X Layer is an Ethereum layer 2 built with the OP Stack, and OKB pays for gas. Contracts deploy exactly as they do on mainnet because the chain is EVM-equivalent. The testnet now verifies post-quantum signatures such as ML-DSA-65 natively, so smart contracts can check quantum-safe signatures on-chain…", ["x layer", "ethereum", "layer 2", "op stack", "okb", "mainnet", "testnet", "post-quantum", "ml-dsa", "smart contracts", "on-chain", "evm"]],
+      "docs.optimism.io/stack/getting-started": ["Getting started with the OP Stack", "The OP Stack is a set of open components for building rollups. A sequencer orders transactions, a batcher posts them to Ethereum, and fault proofs let anyone challenge a wrong state. Chains built this way share the same bridge design and can move tokens between each other…", ["op stack", "rollup", "ethereum", "bridge"]],
+      "docs.aave.com/developers/core-contracts/pool": ["The Pool contract", "The Pool is the main contract users talk to. Supplying an asset mints interest-bearing tokens, borrowing needs enough collateral, and positions whose health factor drops below one can be liquidated. Rates follow utilisation, so stablecoin borrowing gets more expensive as a market fills up…", ["stablecoin", "aave"]],
+      "docs.arbitrum.io/how-arbitrum-works/inside-arbitrum-nitro": ["Inside Arbitrum Nitro", "Nitro runs a modified Ethereum client inside an optimistic rollup. Transactions are ordered by the sequencer, compressed, and posted to layer 1 in batches. If someone disputes the result, an interactive fraud proof narrows the disagreement down to a single step that Ethereum checks itself…", ["arbitrum", "rollup", "ethereum"]],
+      "ethereum.org/en/privacy-policy/": ["Privacy policy", "This page explains which data the website collects when you visit, how cookies and anonymous analytics are used, and how to ask for your information to be removed. It applies to the website only, not to any network or software that the site links to…", []],
+      "blog.example-defi.io/ama-recap-mirror": ["AMA recap: liquidity incentives", "In this week's AMA the team walked through the new liquidity pool incentives, answered questions about the governance token vote and the airdrop timeline, and repeated most of what was announced in last week's post…", ["liquidity pool", "governance token", "airdrop"]],
+      "docs.chain.link/careers": ["Careers", "Join a remote-first team. We offer flexible hours, a learning budget and regular team retreats. Browse open roles in engineering, design, research and operations below, and check back often because new positions open every month…", []],
+      "docs.solana.com/terminology": ["Solana terminology", "A validator on Solana keeps a copy of the ledger and votes on blocks. Leaders take turns producing blocks in short slots, and proof of history gives every transaction a verifiable place in time. Accounts hold SOL and program state, and programs play the role that smart contracts play elsewhere…", ["solana", "validator", "proof of stake", "smart contracts", "ledger"]],
+      "eips.ethereum.org/EIPS/eip-4844": ["EIP-4844: Shard blob transactions", "Blob transactions carry large chunks of data that the consensus layer keeps for a few weeks and then drops. Rollups post their batches as blobs instead of calldata, which cuts their costs a lot, and blob gas has its own fee market so it doesn't compete with regular gas fees…", ["rollup", "consensus", "gas fees", "ethereum"]],
+      "docs.aave.com/faq/": ["FAQ", "Questions? See the sections below…", []],
+    };
+    const docOf = (url) => { const k = url.replace(/^https?:\/\//, "").replace(/\?.*$/, ""); const d = DOCS[k]; return d ? { title: d[0], excerpt: d[1], terms: d[2] } : {}; };
+    // Demo network: well-known crypto documentation sites; which links to which is illustrative.
+    (function demoGraph() {
+      const tree = {
+        "": ["ethereum.org", "bitcoin.org", "web3.okx.com", "docs.uniswap.org", "docs.solana.com", "eips.ethereum.org"],
+        "ethereum.org": ["docs.soliditylang.org", "ethresear.ch", "docs.optimism.io", "docs.arbitrum.io", "l2beat.com", "docs.base.org"],
+        "bitcoin.org": ["developer.bitcoin.org", "bitcoinops.org", "github.com"],
+        "web3.okx.com": ["docs.polygon.technology", "docs.safe.global", "docs.layerzero.network"],
+        "docs.uniswap.org": ["docs.aave.com", "docs.curve.fi", "docs.chain.link", "defillama.com", "blog.example-defi.io"],
+        "docs.solana.com": ["docs.pyth.network", "docs.wormhole.com", "docs.sui.io"],
+        "eips.ethereum.org": ["docs.flashbots.net", "docs.eigenlayer.xyz", "docs.celestia.org"],
+        "docs.soliditylang.org": ["docs.openzeppelin.com", "book.getfoundry.sh", "hardhat.org"],
+        "docs.optimism.io": ["docs.zksync.io", "docs.scroll.io", "docs.starknet.io"],
+        "docs.aave.com": ["docs.lido.fi", "docs.makerdao.com", "docs.compound.finance", "forum.example-dao.org"],
+        "docs.chain.link": ["docs.cosmos.network", "wiki.polkadot.network", "docs.near.org"],
+      };
+      const nodesD = [], edgesD = [], seen = new Set();
+      for (const [a, kids] of Object.entries(tree)) for (const b of kids) { edgesD.push([a, b]); if (!seen.has(b)) { seen.add(b); nodesD.push(b); } }
+      let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+      webMap.setGraph({ nodes: nodesD.map((id) => { const docs = Math.floor(rnd() * 60); return { id, pages: docs * 2 + 5, docs, tokens: docs * (900 + Math.floor(rnd() * 2600)) }; }), edges: edgesD });
+    })();
+    const names = ["satoshi", "vitalik", "hal", "nick"]; const owners = ["0x4b2a…91c0", "0x77e1…0a3d", null, "0x0c9f…e512"];
+    const seedTok = [412300, 351800, 288400, 257500], seedDocs = [301, 254, 197, 159];
+    const crawlers = names.map((n, i) => ({ id: "d" + i, name: n, owner: owners[i], team: !owners[i], earned: owners[i] ? String(BigInt(seedTok[i]) * 10n ** 11n) : null, status: "running", current_url: null, pages: seedDocs[i] * 2 + 37, docs: seedDocs[i], tokens: seedTok[i], share: 0 }));
+    const out = { kept: 0, offtopic: 0, duplicate: 0, near_duplicate: 0, thin: 0, error: 0, robots: 0 };
+    let id = 0, tokens = 0, pages = 0, docs = 0; const doms = new Set(); const t0 = Date.now() / 1000;
+    const ladder = [["OKrawl-1", "42M", 100e6], ["OKrawl-2", "125M", 1e9], ["OKrawl-3", "350M", 4e9], ["OKrawl-4", "1B", 10e9]];
+    const base = 1.31e6;
+    function stats() {
+      const tot = crawlers.reduce((a, c) => a + c.tokens, 0) || 1;
+      crawlers.forEach((c) => (c.share = c.tokens / tot));
+      return { dataset_tokens: base + tokens, pages_read: 2140 + pages, docs_kept: 911 + docs, domains: 37 + doms.size,
+               pages_per_min: 21.4, crawlers_awake: crawlers.length, outcomes: { ...out, kept: out.kept + 911, offtopic: out.offtopic + 830, duplicate: out.duplicate + 240, thin: out.thin + 120, robots: out.robots + 39 },
+               crawlers: [...crawlers].sort((a, b) => b.tokens - a.tokens),
+               models: ladder.map(([name, params, need]) => ({ name, params, tokens_needed: need, progress: Math.min(1, (base + tokens) / need) })) };
+    }
+    function step(i) {
+      const c = crawlers[i]; const [url, outcome] = PAGES[Math.floor(Math.random() * PAGES.length)];
+      if (c.current_url) {
+        const prev = c.prevOutcome || "kept"; const tk = prev === "kept" ? 900 + Math.floor(Math.random() * 4200) : null;
+        id++; pages++; c.pages++; out[prev]++;
+        if (tk) { tokens += tk; docs++; c.docs++; c.tokens += tk; doms.add(new URL(c.current_url).host); }
+        addEvent({ id, ts: Date.now() / 1000, name: c.name, url: c.current_url, outcome: prev, tokens: tk, ...docOf(c.current_url) }, true);
+      }
+      c.current_url = url; c.prevOutcome = outcome;
+      renderStats(stats());
+      setTimeout(() => step(i), 3800 + Math.random() * 3600);
+    }
+    // fill the feed with history
+    for (let k = 0; k < 24; k++) {
+      const [url, outcome] = PAGES[k % PAGES.length];
+      addEvent({ id: ++id, ts: t0 - (24 - k) * 7, name: names[k % 4], url, outcome, tokens: outcome === "kept" ? 1800 + k * 97 : null, ...docOf(url) }, false);
+    }
+    crawlers.forEach((c, i) => setTimeout(() => step(i), 300 + i * 900));
+    renderStats(stats());
+  }
+  start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,109 @@
+# Seed URLs. Crawlers start here and follow relevant links.
+# Add your own; a # at the start of a line marks a comment.
+# Each URL was checked for reachability and robots.txt permission before it was added.
+
+# X Layer and OKX (the project's home network)
+https://web3.okx.com/xlayer/docs
+https://web3.okx.com/onchainos/dev-docs/xlayer/developer/build-on-xlayer/about-xlayer
+https://web3.okx.com/onchainos/dev-docs/home/what-is-onchainos
+https://web3.okx.com/xlayer
+https://web3.okx.com/learn
+https://www.okx.com/xlayer
+https://www.okx.com/en-eu/learn
+https://www.okx.com/en-us/orbit
+https://www.okx.com/en-us/help
+https://www.okx.com/docs-v5/en/
+https://www.okx.com/en-us/proof-of-reserves
+https://www.okx.com/en-us/ventures
+https://github.com/okx/xlayer-docs
+https://github.com/okx/xlayer-reth
+https://github.com/okx/xlayer-sdk
+
+# Core whitepapers and docs
+https://bitcoin.org/bitcoin.pdf
+https://ethereum.org/en/whitepaper/
+https://ethereum.org/en/developers/docs/
+https://ethereum.org/developers/tutorials/
+https://docs.optimism.io/
+https://docs.soliditylang.org/
+https://eips.ethereum.org/
+
+# Bitcoin
+https://developer.bitcoin.org/
+https://github.com/bitcoin/bips
+https://bitcoinops.org/en/newsletters/
+https://lightning.network/lightning-network-paper.pdf
+https://docs.lightning.engineering/
+
+# Ethereum research and development
+https://ethresear.ch/
+https://ethereum-magicians.org/
+https://blog.ethereum.org/
+https://vitalik.eth.limo/
+https://notes.ethereum.org/@vbuterin
+https://docs.openzeppelin.com/contracts/
+https://www.getfoundry.sh/
+https://docs.flashbots.net/
+
+# Layer 2 networks
+https://docs.arbitrum.io/
+https://docs.base.org/
+https://docs.zksync.io/
+https://docs.polygon.technology/
+https://docs.starknet.io/
+https://docs.scroll.io/
+https://ethbeat.org/layer2s/summary
+
+# Other networks
+https://docs.solana.com/
+https://docs.cosmos.network/
+https://developers.polkadot.com/wiki/
+https://docs.sui.io/
+https://aptos.dev/
+https://docs.near.org/
+https://docs.ton.org/
+https://docs.avax.network/
+https://docs.celestia.org/
+
+# DeFi protocols and bridges
+https://docs.uniswap.org/
+https://docs.aave.com/
+https://docs.chain.link/
+https://developers.skyeco.com/
+https://docs.curve.fi/
+https://docs.lido.fi/
+https://docs.compound.xyz/
+https://docs.eigenlayer.xyz/
+https://docs.pendle.finance/
+https://docs.gmx.io/
+https://docs.balancer.fi/
+https://docs.ethena.fi/
+https://docs.morpho.org/get-started/
+https://docs.layerzero.network/
+https://wormhole.com/docs/
+
+# Governance forums
+https://gov.uniswap.org/
+https://governance.aave.com/
+https://forum.arbitrum.foundation/
+https://research.lido.fi/
+
+# Security: audits, incidents, best practices
+https://blog.trailofbits.com/
+https://github.com/trailofbits/publications
+https://rekt.news/
+https://swcregistry.io/
+https://consensys.github.io/smart-contract-best-practices/
+https://secure-contracts.com/
+
+# Research
+https://a16zfrontier.com/posts/
+https://www.paradigm.xyz/writing
+https://www.galaxy.com/insights/research/
+
+# Post-quantum (the project's theme)
+https://csrc.nist.gov/projects/post-quantum-cryptography
+https://csrc.nist.gov/pubs/fips/204/final
+https://csrc.nist.gov/pubs/fips/205/final
+https://pq.ethereum.org/
+https://openquantumsafe.org/

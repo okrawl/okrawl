@@ -1,0 +1,14 @@
+[Unit]
+Description=OKrawl: compute yesterday's crawler rewards and post them to RewardDistributor
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=okrawl
+Group=okrawl
+WorkingDirectory=/opt/okrawl
+EnvironmentFile=/etc/okrawl.env
+ExecStart=/bin/sh -c '[ -n "$OKRAWL_DISTRIBUTOR" ] || exit 0; exec /opt/okrawl/.venv/bin/python -m crawler chain daily'
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/okrawl

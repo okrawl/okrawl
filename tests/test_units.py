@@ -1,0 +1,105 @@
+import numpy as np
+
+from crawler.dedupe import MinHasher, sha256_text
+from crawler.export import merkle_root
+from crawler.relevance import lexicon_score
+from crawler.urls import normalize, priority_for, is_crawlable
+
+from tests.make_site import AMM, COOKING, FOOTBALL, ROLLUP
+
+
+def test_normalize_strips_tracking_and_fragment():
+    assert normalize("HTTPS://Docs.Example.com//a/b?utm_source=x&id=3#top") == "https://docs.example.com/a/b?id=3"
+    assert normalize("/x", "https://a.com/b/") == "https://a.com/x"
+    assert normalize("mailto:a@b.c") is None
+
+
+def test_crawlable_filters():
+    assert not is_crawlable("https://a.com/logo.png")
+    assert not is_crawlable("https://a.com/login")
+    assert is_crawlable("https://a.com/docs/intro")
+
+
+def test_share_links_and_social_sites_are_skipped():
+    for u in ("https://www.pinterest.com/pin/create/button/?url=https://a.com",
+              "https://www.linkedin.com/shareArticle?mini=true&url=https://a.com",
+              "https://www.facebook.com/sharer/sharer.php?u=https://a.com",
+              "https://blog.example.org/post/?share=twitter",
+              "https://news.example.org/sharer.php?u=x",
+              "https://x.com/okrawl", "https://mobile.twitter.com/a", "https://m.youtube.com/watch?v=1",
+              "https://t.me/okrawl", "https://discord.gg/abc", "https://apps.apple.com/app/id1",
+              "https://etherscan.io/address/0x0", "https://hoodi.etherscan.io/tx/0x1"):
+        assert not is_crawlable(u), u
+    for u in ("https://docs.uniswap.org/concepts/overview", "https://github.com/okx/xlayer-reth",
+              "https://blog.example.org/shares-and-supply", "https://ethresear.ch/t/a-post/123",
+              "https://notx.com/docs", "https://web3.okx.com/xlayer/docs"):
+        assert is_crawlable(u), u
+
+
+def test_priority_prefers_docs_and_pdfs():
+    assert priority_for("https://a.com/whitepaper.pdf", 1, 0.5) > priority_for("https://a.com/about", 1, 0.5)
+
+
+def test_relevance_separates_crypto_from_offtopic():
+    for t in (ROLLUP, AMM):
+        assert lexicon_score(t).score > 0.8, lexicon_score(t)
+    for t in (COOKING, FOOTBALL):
+        assert lexicon_score(t).score < 0.1, lexicon_score(t)
+
+
+def test_relevance_single_mention_is_not_enough():
+    text = COOKING + " My friend paid for the flour with bitcoin."
+    assert lexicon_score(text).score < 0.35
+
+
+def test_exact_hash_ignores_whitespace_and_case():
+    assert sha256_text("Hello   World\n") == sha256_text("hello world")
+
+
+def test_minhash_near_duplicate():
+    mh = MinHasher(128)
+    a, b = mh.signature(AMM), mh.signature(AMM.replace("popularized", "made famous") + " Syndicated.")
+    c = mh.signature(COOKING)
+    assert MinHasher.jaccard(a, b) > 0.8
+    assert MinHasher.jaccard(a, c) < 0.1
+    assert np.array_equal(MinHasher.from_bytes(MinHasher.to_bytes(a)), a)
+
+
+def test_merkle_root_deterministic():
+    leaves = ["00" * 32, "11" * 32, "22" * 32]
+    assert merkle_root(leaves) == merkle_root(list(leaves))
+    assert merkle_root(leaves) != merkle_root(leaves[:2])
+
+
+def test_rewards_earned_add_up_and_ignore_unposted_and_other_networks(tmp_path):
+    import json
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB, claims_for
+    st = Store(tmp_path / "crawl.sqlite")
+    st.upsert_crawler("team1", "satoshi")
+    st.upsert_crawler("x1", "alice", "0x" + "a" * 40)
+    st.execute("UPDATE crawlers SET chain_id=1 WHERE id='x1'")
+    st.close()
+    reg, other = "0x" + "1" * 40, "0x" + "2" * 40
+    (tmp_path / "rewards").mkdir()
+
+    def day(epoch, registry, amount, posted):
+        data = {"epoch": epoch, "day": f"d{epoch}", "registry": registry, "total": str(amount),
+                "crawlers": [{"crawler_id": 1, "tokens": 10, "reward": str(amount)}],
+                "claims": {"0x" + "a" * 40: {"amount": str(amount), "proof": []}}}
+        if posted:
+            data["posted_tx"] = "0xabc"
+        (tmp_path / "rewards" / f"{epoch}.json").write_text(json.dumps(data))
+
+    day(1, reg, 3 * 10**17, True)
+    day(2, reg, 2 * 10**17, True)
+    day(3, reg, 9 * 10**17, False)    # computed, never posted: not earned
+    day(4, other, 7 * 10**17, True)   # another network (e.g. the testnet rehearsal): ignored
+    db = ReadOnlyDB(tmp_path / "crawl.sqlite", registry=reg)
+    s = db.stats()
+    by = {c["name"]: c for c in s["crawlers"]}
+    assert by["alice"]["earned"] == str(5 * 10**17) and by["satoshi"]["earned"] is None
+    assert s["rewards"] == {"earned": str(5 * 10**17), "days": 2}
+    assert [d["day"] for d in db.crawler("x1")["reward_days"]] == ["d2", "d1"]
+    assert db.crawler("team1")["reward_days"] == []
+    assert [c["epoch"] for c in claims_for(tmp_path / "rewards", "0x" + "a" * 40, reg)["claims"]] == [1, 2, 3]

@@ -1,0 +1,23 @@
+[Unit]
+Description=OKrawl crawlers
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=okrawl
+Group=okrawl
+WorkingDirectory=/opt/okrawl
+EnvironmentFile=/etc/okrawl.env
+# The program exits when the queue is empty; systemd restarts it a minute later and it continues from new links.
+ExecStart=/bin/sh -c 'exec /opt/okrawl/.venv/bin/python -m crawler -v run --seeds /opt/okrawl/seeds.txt --crawlers "${OKRAWL_CRAWLERS}" --names "${OKRAWL_NAMES}" --include-registered --workers "${OKRAWL_WORKERS}"'
+Restart=always
+RestartSec=60
+# keep a Chromium memory leak from locking up the server
+MemoryMax=8G
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/okrawl /home/okrawl
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,127 @@
+# Crawlers, data pipeline and live site
+
+OKrawl's crawlers read the crypto web in a real browser and build a clean, deduplicated dataset for a language model
+trained from scratch. Each dataset version is fingerprinted by a Merkle root, and each day's root is written to X Layer.
+
+## What it does
+
+```
+seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extraction (HTML + PDF)
+   → thin-page filter → crypto relevance filter → exact copies (SHA-256) → near copies (MinHash)
+   → SQLite → training shards (.jsonl.gz) + manifest (Merkle root, contributor list)
+```
+
+- **Real browser:** reads documentation sites that are built with JavaScript; skips images, video and fonts.
+- **PDF support:** whitepapers are read directly.
+- **Relevance filter:** a free lexicon score is applied to every page. Borderline pages can optionally be sent to an
+  LLM judge (any OpenAI-compatible API), which keeps API costs low.
+- **No branching from off-topic pages:** crawlers do not drift away from crypto and waste requests.
+- **Deduplication:** identical or very similar texts are kept once, so the model does not memorise repeats.
+- **Politeness:** respects `robots.txt`, sends one crawler to a site at a time and waits between requests. This is
+  both ethical and necessary to avoid being blocked.
+- **Contribution record:** every document carries the crawler that found it. The manifest lists documents and
+  tokens per crawler; rewards are based on this.
+
+## Install
+
+Python 3.11+.
+
+```bash
+pip install -r requirements.txt
+python -m playwright install chromium     # or: export CRAWL_CHROME_PATH=/usr/bin/google-chrome
+```
+
+## Usage
+
+```bash
+# 4 crawlers, at most 200 pages each
+python -m crawler -v run --seeds seeds.txt --crawlers 4 --names satoshi,vitalik,hal,nick --max-pages 200
+
+# run for 1 hour
+python -m crawler run --seeds seeds.txt --crawlers 4 --duration 3600
+
+python -m crawler stats                 # pages, kept documents, tokens, crawlers
+python -m crawler sample --n 3          # random sample documents
+python -m crawler export --version v1   # data/shards/v1-*.jsonl.gz + v1-manifest.json
+```
+
+`--owner 0x...` records the crawler owner's X Layer address. On a live network, owners come from the
+`CrawlerRegistry` contract instead (`chain sync`).
+
+## Live site
+
+While the crawlers run, start a second process on the same data folder:
+
+```bash
+python -m crawler serve --port 8080          # http://127.0.0.1:8080/
+```
+
+- Opens the database **read-only**: it never touches the crawlers, and a crash does not affect crawling.
+- The page shows a live network map, the page each crawler is reading, a live feed of every page opened, dataset size,
+  progress to the next model and a crawler leaderboard.
+- API: `/api/stats`, `/api/events?after=<id>&limit=<n>`, `/api/graph`, `/api/crawlers/<id>`,
+  `/api/owner/<address>`, `/api/claims/<address>`, and `/api/stream` for live updates (Server-Sent Events).
+- `crawler.html?id=<id>` is each crawler's page: pages read and kept, sites opened, top sources, uptime and rewards.
+- Rewards shown on the site are all-time totals in OKB: the sum of every posted day in `<data-dir>/rewards/*.json`
+  (a day counts once `crawler chain daily` or `chain post` has put it on chain and written `posted_tx` into the file).
+  Claiming does not lower them. With `OKRAWL_REGISTRY` set, files made for another registry (e.g. a testnet
+  rehearsal) are ignored, also by `/api/claims/<address>`.
+- If the page cannot reach the API, it runs on sample data with a clear "Demo data" banner, for serverless previews.
+- When exposing it to the internet, put Caddy or nginx in front (HTTPS). nginx needs `proxy_buffering off;` for
+  `/api/stream`.
+- Owner wallet addresses are shown shortened (`0x4b2a…91c0`); page text and error details are not exposed by the API.
+
+## Settings (environment variables)
+
+| Variable | Default | Description |
+|---|---|---|
+| `CRAWL_DATA_DIR` | `data` | Database and outputs |
+| `CRAWL_CHROME_PATH` | — | Use the system Chrome |
+| `CRAWL_DOMAIN_DELAY_S` | `2.0` | Wait between requests to the same site |
+| `CRAWL_MAX_PER_DOMAIN` | `500` | Page limit per site |
+| `CRAWL_MAX_DEPTH` | `4` | Link depth |
+| `CRAWL_RELEVANCE_THRESHOLD` | `0.35` | Pages scoring below this are off-topic |
+| `CRAWL_MIN_WORDS` | `80` | Shorter pages are dropped |
+| `CRAWL_LLM_BASE_URL` | — | e.g. `https://api.deepseek.com` |
+| `CRAWL_LLM_API_KEY` | — | Key for the LLM judge (keep it in the environment only) |
+| `CRAWL_LLM_MODEL` | `deepseek-chat` | |
+| `CRAWL_USER_AGENT` | `OKrawl/0.1 (...)` | Include your site's address so site owners can identify the crawler |
+
+## Tests
+
+```bash
+python -m pytest -q
+```
+
+The end-to-end test crawls a local test site with a real Chromium and checks that crypto pages are kept; off-topic,
+thin and `robots.txt`-blocked pages are dropped; copies are kept once; PDFs and JavaScript-rendered pages are read;
+tracking parameters are removed; and a manifest with a Merkle root is produced.
+
+## How much data each model needs
+
+Rule of thumb: about 2–20 unique tokens per parameter (~20 is the compute-optimal ratio), and at most ~4 passes over
+the same text.
+
+| Model | Unique tokens | Approx. pages (~2,500 tokens per page) |
+|---|---|---|
+| OKrawl-1 (42M) | ~100M | ~40k |
+| OKrawl-2 (125M) | ~1B | ~400k |
+| OKrawl-3 (350M) | ~4B | ~1.6M |
+| OKrawl-4 (1B) | ~10B | ~4M |
+
+## Chain bridge (X Layer)
+
+Starting crawlers (token burn) and daily OKB rewards: [contracts/README.md](../contracts/README.md).
+
+```bash
+python -m crawler chain sync        # add crawlers started on chain
+python -m crawler chain keys        # create an ML-DSA-65 key per crawler and write its hash on chain
+python -m crawler chain daily       # compute and post yesterday's rewards (runs nightly on the server)
+```
+
+## Known limits
+
+- Token counts are estimates (characters / 4) until the training tokenizer is used for counting.
+- When a single site is crawled, politeness rules allow one crawler at a time on it. Crawlers share browsers in turns,
+  so each registered crawler gets the same number of page opens.
+- SQLite suits a single machine. Spreading crawlers across many machines would need a central coordinator API.
