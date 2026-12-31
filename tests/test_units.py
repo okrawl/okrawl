@@ -28,11 +28,21 @@ def test_share_links_and_social_sites_are_skipped():
               "https://news.example.org/sharer.php?u=x",
               "https://x.com/okrawl", "https://mobile.twitter.com/a", "https://m.youtube.com/watch?v=1",
               "https://t.me/okrawl", "https://discord.gg/abc", "https://apps.apple.com/app/id1",
-              "https://etherscan.io/address/0x0", "https://hoodi.etherscan.io/tx/0x1"):
+              "https://etherscan.io/address/0x0", "https://hoodi.etherscan.io/tx/0x1",
+              "https://chatgpt.com/?q=Summarize+https://a.com", "https://claude.ai/new?q=explain",
+              "https://www.perplexity.ai/search?q=okb", "https://www.perplexity.ai/search/new?q=a",
+              "https://chat.openai.com/?prompt=hi", "https://grok.com/?q=a", "https://gemini.google.com/app",
+              "https://www.google.com/search?q=okrawl", "https://dune.com/search?tab=dashboards&q=tags%3ADEX",
+              "https://www.edx.org/learn/blockchain/some-course", "https://edx.org/learn/computer-science"):
         assert not is_crawlable(u), u
     for u in ("https://docs.uniswap.org/concepts/overview", "https://github.com/okx/xlayer-reth",
               "https://blog.example.org/shares-and-supply", "https://ethresear.ch/t/a-post/123",
-              "https://notx.com/docs", "https://web3.okx.com/xlayer/docs"):
+              "https://notx.com/docs", "https://web3.okx.com/xlayer/docs",
+              "https://www.gemini.com/cryptopedia/what-is-a-rollup", "https://www.edx.org/",
+              "https://docs.example.org/?page=2", "https://a.com/faq?topic=staking",
+              # whole parameter names only: faq=, freq=, seq=, subquery=, research= are not search links
+              "https://a.com/help?faq=staking", "https://a.com/x?freq=daily", "https://a.com/x?id=1&seq=2",
+              "https://a.com/x?subquery=a", "https://a.com/x?research=zk&tab=1", "https://a.com/x?qq=1"):
         assert is_crawlable(u), u
 
 

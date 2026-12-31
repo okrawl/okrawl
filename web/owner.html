@@ -70,6 +70,14 @@ input{font:500 18px "Space Grotesk",sans-serif;background:var(--black);color:var
     <input id="amount" type="text" inputmode="decimal" placeholder="0.00" aria-label="OKB amount to deposit"><button class="btn" id="deposit" type="button" disabled>Deposit OKB</button>
     <p class="status" id="deposit-status" role="status" aria-live="polite"></p>
   </div>
+
+  <div class="card">
+    <h2>3. Daily cap</h2>
+    <p class="sub">The most the server can pay out for one day. Anything above it stays in the pool and is paid on the following days. Set it a little above a normal day's deposit, so each day's fees are paid the same night and little piles up in the pool.</p>
+    <div class="row"><span>Daily cap now</span><span id="cap">…</span></div>
+    <input id="cap-amount" type="text" inputmode="decimal" value="15" aria-label="New daily cap in OKB"><button class="btn" id="set-cap" type="button" disabled>Set daily cap</button>
+    <p class="status" id="cap-status" role="status" aria-live="polite"></p>
+  </div>
 </div>
 
 <script src="vendor/ethers-6.13.4.umd.min.js"></script>
@@ -82,7 +90,8 @@ input{font:500 18px "Space Grotesk",sans-serif;background:var(--black);color:var
                 explorer: meta("okrawl-explorer").replace(/\/+$/, ""), registry: meta("okrawl-registry"),
                 distributor: meta("okrawl-distributor"), treasury: meta("okrawl-treasury") };
   const OWN_ABI = ["function owner() view returns (address)", "function pendingOwner() view returns (address)", "function acceptOwnership()"];
-  const DIST_ABI = [...OWN_ABI, "function available() view returns (uint256)", "function outstanding() view returns (uint256)", "function deposit() payable"];
+  const DIST_ABI = [...OWN_ABI, "function available() view returns (uint256)", "function outstanding() view returns (uint256)", "function deposit() payable",
+                    "function maxPerEpoch() view returns (uint256)", "function setMaxPerEpoch(uint256)"];
   const wallet = () => window.okxwallet || window.ethereum;
   const short = (a) => a && a !== ethers.ZeroAddress ? a.slice(0, 6) + "…" + a.slice(-4) + (a.toLowerCase() === CFG.treasury.toLowerCase() ? " (treasury)" : "") : "none";
   const okb = (w) => Number(ethers.formatEther(w)).toLocaleString("en-US", { maximumFractionDigits: 6 }) + " OKB";
@@ -110,7 +119,8 @@ input{font:500 18px "Space Grotesk",sans-serif;background:var(--black);color:var
   let account = null, signer = null;
 
   async function refresh() {
-    const [ro, rp, dO, dp, av, ow] = await Promise.all([rReg.owner(), rReg.pendingOwner(), rDist.owner(), rDist.pendingOwner(), rDist.available(), rDist.outstanding()]);
+    const [ro, rp, dO, dp, av, ow, cap] = await Promise.all([rReg.owner(), rReg.pendingOwner(), rDist.owner(), rDist.pendingOwner(), rDist.available(), rDist.outstanding(), rDist.maxPerEpoch()]);
+    $("cap").textContent = okb(cap);
     $("reg-owner").textContent = short(ro); $("reg-pending").textContent = short(rp);
     $("dist-owner").textContent = short(dO); $("dist-pending").textContent = short(dp);
     $("pool").textContent = okb(av); $("owed").textContent = okb(ow);
@@ -118,6 +128,7 @@ input{font:500 18px "Space Grotesk",sans-serif;background:var(--black);color:var
     $("accept-reg").disabled = !me || rp.toLowerCase() !== me;
     $("accept-dist").disabled = !me || dp.toLowerCase() !== me;
     $("deposit").disabled = !me;
+    $("set-cap").disabled = !me || dO.toLowerCase() !== me;  // only the owner can change it
     if (me) $("bal").textContent = okb(await reader.getBalance(account));
     if (me && me !== CFG.treasury.toLowerCase()) notice(`This is not the treasury wallet (${short(CFG.treasury)}). Accepting ownership will not work from it.`);
     else notice("");
@@ -161,6 +172,13 @@ input{font:500 18px "Space Grotesk",sans-serif;background:var(--black);color:var
     if (v <= 0n) return status("deposit-status", "Enter an amount above zero.");
     send("deposit-status", () => new ethers.Contract(CFG.distributor, DIST_ABI, signer).deposit({ value: v }),
          `Deposited ${okb(v)} into the reward pool.`);
+  });
+  $("set-cap").addEventListener("click", () => {
+    let v;
+    try { v = ethers.parseEther(($("cap-amount").value || "").trim().replace(",", ".")); } catch { return status("cap-status", "Enter an amount like 15"); }
+    if (v <= 0n) return status("cap-status", "Enter an amount above zero.");
+    send("cap-status", () => new ethers.Contract(CFG.distributor, DIST_ABI, signer).setMaxPerEpoch(v),
+         `Done: the daily cap is now ${okb(v)}.`);
   });
   refresh().catch(() => notice("Could not read the contracts. Check the addresses and the network."));
 })();

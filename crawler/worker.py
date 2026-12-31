@@ -121,6 +121,9 @@ class Crawler:
 
     async def _handle(self, row) -> None:
         url, domain, depth = row["url"], row["domain"], row["depth"]
+        if not is_crawlable(url):  # queued before a skip rule was added: drop it without opening it
+            self.store.finish(url, "skipped")
+            return
         if self.robots and not await self.robots.allowed(url):
             self.store.finish(url, "skipped")
             self.store.log_event(self.id, url, "robots")

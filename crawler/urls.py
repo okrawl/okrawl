@@ -26,7 +26,15 @@ t.me telegram.me telegram.org discord.com discord.gg discordapp.com wa.me whatsa
 apps.apple.com play.google.com chrome.google.com chromewebstore.google.com addons.mozilla.org
 etherscan.io basescan.org arbiscan.io bscscan.com polygonscan.com optimistic.etherscan.io lineascan.build
 scrollscan.com blastscan.io ftmscan.com snowtrace.io solscan.io layerzeroscan.com blockchair.com mempool.space
+chatgpt.com chat.openai.com claude.ai perplexity.ai grok.com copilot.microsoft.com gemini.google.com chat.deepseek.com
+poe.com chat.mistral.ai meta.ai
 """.split())
+# AI chat prefill and site search links ("ask ChatGPT about this page", google.com/search?q=, dune.com/search?q=):
+# they open an empty chat, a login wall or a list of results. Of ~1,200 such pages opened, 9 were kept.
+_SEARCH_QUERY = re.compile(r"(^|&)(q|query|prompt|search)=", re.I)
+# Paths that are almost always off-topic on an otherwise allowed host (host or its subdomains → path pattern).
+# edx.org/learn/*: course catalogue pages, 514 of 554 opened were off-topic.
+_SKIP_HOST_PATHS = {"edx.org": re.compile(r"^/learn(/|$)", re.I)}
 
 # high-priority paths: docs, whitepapers, governance, blogs
 _BOOST = re.compile(r"(whitepaper|litepaper|docs?|documentation|developer|guide|learn|governance|proposal|eip|bip|research|blog|tokenomics|faq|xlayer|x-layer|okb|onchainos)", re.I)
@@ -65,6 +73,12 @@ def is_crawlable(url: str) -> bool:
         return False
     if _SKIP_PATH.search(p.path) or _SHARE_PATH.search(p.path) or _SHARE_QUERY.search(p.query):
         return False
+    if _SEARCH_QUERY.search(p.query):
+        return False
+    host = p.netloc.lower().split(":")[0]
+    for h, rx in _SKIP_HOST_PATHS.items():
+        if (host == h or host.endswith("." + h)) and rx.search(p.path):
+            return False
     return len(url) < 2048
 
 

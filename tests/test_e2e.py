@@ -155,3 +155,32 @@ def test_monitor_api(site, tmp_path):
         r.close()
     finally:
         srv.shutdown()
+
+
+def test_fetcher_recovers_from_a_crashed_tab(site, tmp_path):
+    """A crashed tab used to fail every later page at once; now the page is retried on a fresh tab."""
+    from crawler.fetcher import BrowserPool, Fetcher
+
+    async def go():
+        s = Settings(); s.data_dir = tmp_path
+        pool = BrowserPool(s); await pool.start()
+        try:
+            f = Fetcher(await pool.new_context(), s)
+            assert (await f.fetch(site + "/")).status == 200
+            assert f.page.url == "about:blank"          # left the page after reading it
+            try:
+                await f.page.goto("chrome://crash", timeout=5000)
+            except Exception:  # noqa: BLE001
+                pass
+            for _ in range(50):                          # the crash event arrives a moment later
+                if f._crashed:
+                    break
+                await asyncio.sleep(0.1)
+            assert f._crashed
+            res = await f.fetch(site + "/")              # crashed tab: retried on a new one
+            assert res.status == 200 and res.html
+            assert (await f.fetch(site + "/")).status == 200
+            await f.close()
+        finally:
+            await pool.stop()
+    asyncio.run(go())
