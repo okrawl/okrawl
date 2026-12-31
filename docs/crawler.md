@@ -79,7 +79,11 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
 - If the page cannot reach the API, it runs on sample data with a clear "Demo data" banner, for serverless previews.
 - When exposing it to the internet, put Caddy or nginx in front (HTTPS). nginx needs `proxy_buffering off;` for
   `/api/stream`.
-- Owner wallet addresses are shown shortened (`0x4b2a…91c0`); page text and error details are not exposed by the API.
+- Owner wallet addresses are shown shortened (`0x4b2a…91c0`) and link to the owner's page on the OKLink X Layer
+  explorer; the API also returns the full address (`owner_address`), which is public on chain anyway. Page text and
+  error details are not exposed by the API.
+- A community crawler's page has an "On chain" section: owner, its id in CrawlerRegistry, its ML-DSA-65 key hash
+  (and whether it is written on chain), and the other crawlers the same wallet started.
 
 ## Settings (environment variables)
 

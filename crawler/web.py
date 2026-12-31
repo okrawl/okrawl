@@ -157,6 +157,8 @@ class ReadOnlyDB:
         for r in rows:
             crawlers.append({
                 "id": r["id"], "name": r["name"], "owner": _short_owner(r["owner"]), "status": r["status"],
+                # the full address, public on chain anyway (CrawlerSpawned), for the explorer link
+                "owner_address": r["owner"] if r["owner"] and r["chain_id"] is not None else None,
                 "team": r["chain_id"] is None,  # started from the server config, never on chain: earns nothing
                 # OKB (wei, as a string) earned since it started; never goes down when the owner claims
                 "earned": None if r["chain_id"] is None else str(rw["per"].get(r["chain_id"], 0)),
@@ -292,6 +294,18 @@ class ReadOnlyDB:
         c["rank"] = 1 + [x["id"] for x in s["crawlers"]].index(cid)
         c["crawlers"] = len(s["crawlers"])
         c["reward_days"] = [] if c["team"] else list(reversed(self.rewards()["days"].get(c["chain_id"], [])))[:60]
+        # on chain: its id in CrawlerRegistry, its ML-DSA-65 key hash, and the other crawlers its wallet started
+        c["registry"] = self.registry
+        c["key_hash"], c["key_on_chain"], c["same_owner"] = None, False, []
+        if not c["team"]:
+            k = self.q("SELECT key_hash, registered FROM crawler_keys WHERE crawler_id=?", (cid,))
+            if k:
+                c["key_hash"], c["key_on_chain"] = k[0]["key_hash"], bool(k[0]["registered"])
+            hid, hid_p = self._not_hidden("id")
+            c["same_owner"] = [{"id": r["id"], "name": r["name"], "chain_id": r["chain_id"], "status": r["status"]}
+                               for r in self.q("SELECT id, name, chain_id, status FROM crawlers WHERE chain_id IS NOT NULL "
+                                               f"AND lower(owner)=lower(?) AND id != ?{hid} ORDER BY chain_id",
+                                               (c["owner_address"], cid, *hid_p))]
         return c
 
 

@@ -157,3 +157,25 @@ def test_today_estimate_splits_the_capped_pool_like_compute_rewards(tmp_path):
     assert db.estimate(noon + 3600) is None              # pool reading older than 30 minutes
     assert db.estimate(20819 * 86400 + 600) is None      # first minutes of a day: the nightly run is paying out
     assert ReadOnlyDB(tmp_path / "crawl.sqlite").estimate(noon) is None  # no distributor configured
+
+
+def test_crawler_page_lists_owner_link_key_and_same_wallet_crawlers(tmp_path):
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB
+    alice, bob = "0x" + "a" * 40, "0x" + "b" * 40
+    st = Store(tmp_path / "crawl.sqlite")
+    st.upsert_crawler("team1", "satoshi")
+    for cid, name, owner in (("x1", "one", alice), ("x2", "two", alice), ("x3", "bobs", bob), ("tx1", "old", alice)):
+        st.upsert_crawler(cid, name, owner)
+    st.execute("UPDATE crawlers SET chain_id=CAST(substr(id, length(id)) AS INTEGER) WHERE id != 'team1'")
+    st.execute("INSERT INTO crawler_keys (crawler_id, pk, sk, key_hash, registered, created_at) "
+               "VALUES ('x1', x'00', x'00', ?, 1, 0)", ("0x" + "c" * 64,))
+    st.close()
+    db = ReadOnlyDB(tmp_path / "crawl.sqlite", hidden=("tx1",), registry="0x" + "1" * 40)
+    c = db.crawler("x1")
+    assert c["owner_address"] == alice and c["key_hash"] == "0x" + "c" * 64 and c["key_on_chain"] is True
+    assert [o["name"] for o in c["same_owner"]] == ["two"]          # not itself, not bob's, not hidden ones
+    assert c["registry"] == "0x" + "1" * 40
+    t = db.crawler("team1")
+    assert t["owner_address"] is None and t["same_owner"] == [] and t["key_hash"] is None
+    assert db.crawler("x3")["same_owner"] == []

@@ -251,6 +251,8 @@ td.est{color:var(--grey-4)}
 .est-line{margin:6px 0 0;font-size:14px;color:var(--grey-3)}
 .est-line b{color:var(--white);font-weight:500}
 .cname a{text-decoration:none}
+a.owner{color:inherit;text-decoration-color:var(--grey-2)}
+a.owner:hover{color:var(--white)}
 .cname a:hover{text-decoration:underline}
 .ctag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--grey-3);color:var(--grey-4);font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase}
 .ctag.community{background:var(--white);border-color:var(--white);color:var(--black)}
@@ -488,6 +490,15 @@ footer .soon{color:var(--grey-2)}
     ["dup", "Copies", "#5a5a5a"], ["other", "Too short, failed or blocked", "#2e2e2e"],
   ];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  // a community crawler's owner, linked to its page on the OKLink X Layer explorer
+  const OKLINK_ADDR = "https://www.oklink.com/x-layer/evm/address/";
+  const ownerNode = (c, fallback) => {
+    if (c.owner_address && /^0x[0-9a-fA-F]{40}$/.test(c.owner_address)) {
+      const a = el("a", "owner", c.owner); a.href = OKLINK_ADDR + c.owner_address; a.target = "_blank"; a.rel = "noopener";
+      a.title = c.owner_address + " on the OKLink explorer"; return a;
+    }
+    return document.createTextNode(c.owner || fallback);
+  };
   const splitUrl = (u) => { try { const x = new URL(u); return [x.host, (x.pathname === "/" ? "" : x.pathname) + x.search]; } catch { return [u, ""]; } };
   const clock = (ts) => new Date(ts * 1000).toLocaleTimeString("en-GB", { hour12: false });
 
@@ -514,7 +525,7 @@ footer .soon{color:var(--grey-2)}
       let l = lanes.get(c.id);
       if (!l) {
         const node = el("div", "lane");
-        const who = el("div", "who"); who.append(el("b", null, c.name), document.createTextNode(c.owner ? c.owner : "OKrawl team"));
+        const who = el("div", "who"); who.append(el("b", null, c.name), ownerNode(c, "OKrawl team"));
         const reading = el("div", "reading");
         const url = el("div", "url"); url.append(el("span", "host"), el("span", "path"));
         const track = el("div", "track"); const bot = botSvg(); track.appendChild(bot);
@@ -1354,12 +1365,12 @@ footer .soon{color:var(--grey-2)}
       name.append(dot, a, el("span", "ctag" + (c.team ? "" : " community"), c.team ? "Team" : "Community"));
       const share = el("div", "share"); const m = el("div", "meter"); const f = el("i"); f.style.width = (c.share * 100) + "%"; m.appendChild(f);
       share.append(m, el("span", null, (c.share * 100).toFixed(1) + "%"));
-      const cells = [el("td", "rank", String(i + 1)), el("td"), el("td", null, c.owner || (c.team ? "OKrawl team" : "—")), el("td", "num", fmt(c.pages)),
+      const cells = [el("td", "rank", String(i + 1)), el("td"), el("td"), el("td", "num", fmt(c.pages)),
                      el("td", "num", fmt(c.docs)), el("td", "num", fmt(c.tokens)), el("td", "num"),
                      el("td", "num earned", c.team ? "—" : okb(c.earned)),
                      el("td", "num est", c.team || c.est_today == null ? "—" : "≈ " + okb(c.est_today))];
       if (c.team) cells[7].title = "Team crawlers earn no rewards";
-      cells[1].appendChild(name); cells[6].appendChild(share); tr.append(...cells); tb.appendChild(tr);
+      cells[1].appendChild(name); cells[2].appendChild(ownerNode(c, c.team ? "OKrawl team" : "—")); cells[6].appendChild(share); tr.append(...cells); tb.appendChild(tr);
     });
     const est = s.estimate;  // null when the server has no fresh pool reading: the column and line stay hidden
     $("board-table").classList.toggle("no-est", !est);

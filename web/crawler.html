@@ -82,6 +82,15 @@ td.site .meter{margin-top:6px}
 .rday{display:grid;grid-template-columns:130px minmax(0,1fr) 120px;gap:14px;padding:9px 0;border-bottom:1px solid var(--grey-1);font-size:15px;max-width:720px}
 .rday .t{color:var(--grey-3)}
 .rday .n{text-align:right;font-weight:500}
+.chain{padding:32px 0 8px;border-top:1px solid var(--grey-1);margin-top:32px}
+.crow{display:grid;grid-template-columns:200px minmax(0,1fr);gap:14px;padding:10px 0;border-bottom:1px solid var(--grey-1);font-size:15px;max-width:820px}
+.crow .t{color:var(--grey-3)}
+.crow .v{overflow-wrap:anywhere}
+.crow .v small{display:block;color:var(--grey-3);font-size:13px;margin-top:2px}
+.siblings{display:flex;flex-wrap:wrap;gap:6px 16px}
+a.owner{color:inherit;text-decoration-color:var(--grey-2)}
+a.owner:hover{color:var(--white)}
+@media (max-width:560px){.crow{grid-template-columns:1fr;gap:2px}}
 .recent{padding:32px 0 56px;border-top:1px solid var(--grey-1);margin-top:32px}
 .doc{display:grid;grid-template-columns:80px minmax(0,1fr) 90px;gap:14px;padding:11px 0;border-bottom:1px solid var(--grey-1);font-size:15px;align-items:baseline}
 .doc .t{color:var(--grey-3);font-size:14px}
@@ -187,6 +196,15 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
         </div>
       </section>
 
+      <section class="chain" id="chain" aria-labelledby="chain-h" hidden>
+        <h2 id="chain-h">On chain</h2>
+        <p class="lead">Where this crawler lives on X Layer. Every link opens the OKLink explorer, so you can check it yourself.</p>
+        <div class="crow"><span class="t">Owner</span><span class="v" id="ch-owner"></span></div>
+        <div class="crow" id="ch-reg-row"><span class="t">CrawlerRegistry</span><span class="v" id="ch-reg"></span></div>
+        <div class="crow"><span class="t">ML-DSA-65 key hash</span><span class="v" id="ch-key"></span></div>
+        <div class="crow" id="ch-same-row" hidden><span class="t">Same wallet also runs</span><span class="v siblings" id="ch-same"></span></div>
+      </section>
+
       <section class="recent" aria-labelledby="recent-h">
         <h2 id="recent-h">Recently kept</h2>
         <p class="lead">The latest pages it added to the dataset. The text itself is not published here, only the address.</p>
@@ -237,6 +255,9 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
     if (h >= 1) return `${h} h ${m} min`;
     return `${Math.max(1, m)} min`;
   };
+  const OKLINK = "https://www.oklink.com/x-layer/evm/address/";
+  const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
+  const addrLink = (addr, text) => { const a = el("a", "owner", text || addr); a.href = OKLINK + addr; a.target = "_blank"; a.rel = "noopener"; a.title = addr + " on the OKLink explorer"; return a; };
   const okb = (wei) => {
     let w; try { w = BigInt(wei || "0"); } catch { w = 0n; }
     if (w === 0n) return "0";
@@ -265,9 +286,28 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
     const tag = $("tag");
     tag.className = "tag " + (c.team ? "team" : "community");
     tag.textContent = c.team ? "Team crawler" : "Community crawler";
-    $("who").textContent = c.team
-      ? "Run by the OKrawl team. Team crawlers earn no rewards: everything they collect goes into the dataset, and the crawler reward pool is shared only by crawlers that holders start."
-      : `Started by ${c.owner || "a holder"}. Its share of each day's new text is its share of that day's crawler rewards.`;
+    if (c.team) $("who").textContent = "Run by the OKrawl team. Team crawlers earn no rewards: everything they collect goes into the dataset, and the crawler reward pool is shared only by crawlers that holders start.";
+    else $("who").replaceChildren(document.createTextNode("Started by "),
+      isAddr(c.owner_address) ? addrLink(c.owner_address, c.owner) : document.createTextNode(c.owner || "a holder"),
+      document.createTextNode(". Its share of each day's new text is its share of that day's crawler rewards."));
+
+    $("chain").hidden = !!c.team;
+    if (!c.team) {
+      $("ch-owner").replaceChildren(isAddr(c.owner_address) ? addrLink(c.owner_address) : document.createTextNode(c.owner || "—"));
+      $("ch-reg-row").hidden = !isAddr(c.registry);
+      if (isAddr(c.registry)) {
+        $("ch-reg").replaceChildren(document.createTextNode(`Crawler #${c.chain_id} in `), addrLink(c.registry, c.registry.slice(0, 6) + "…" + c.registry.slice(-4)));
+      }
+      const key = $("ch-key");
+      if (c.key_hash && /^0x[0-9a-fA-F]{64}$/.test(c.key_hash)) {
+        key.replaceChildren(document.createTextNode(c.key_hash), el("small", null, c.key_on_chain
+          ? "Written to CrawlerRegistry. Each day's contribution is signed with the matching key."
+          : "Created on the server; it is written to CrawlerRegistry within a few minutes."));
+      } else key.textContent = "Not created yet. The server makes one within a few minutes of the crawler starting.";
+      const same = (c.same_owner || []);
+      $("ch-same-row").hidden = !same.length;
+      $("ch-same").replaceChildren(...same.map((o) => { const a = el("a", null, "@" + o.name); a.href = "crawler.html?id=" + encodeURIComponent(o.id); return a; }));
+    }
 
     const now = $("now"), link = $("now-url");
     const stopped = c.status === "stopped" || c.stopped_at;
