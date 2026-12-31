@@ -37,8 +37,10 @@ sudo -u okrawl "$APP_DIR/.venv/bin/python" -m playwright install chromium
 echo "==> Settings file"
 if [ ! -f /etc/okrawl.env ]; then
   cp "$APP_DIR/deploy/okrawl.env.example" /etc/okrawl.env
-  chmod 640 /etc/okrawl.env && chown root:okrawl /etc/okrawl.env
 fi
+# root only: systemd reads it as root for each service (EnvironmentFile), so the okrawl user never needs to.
+# Applied on every run, so an update also fixes a file made with older, looser permissions.
+chown root:root /etc/okrawl.env && chmod 600 /etc/okrawl.env
 
 echo "==> Services"
 cp "$APP_DIR"/deploy/okrawl-*.service "$APP_DIR"/deploy/okrawl-*.timer /etc/systemd/system/
