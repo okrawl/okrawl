@@ -118,3 +118,32 @@ def test_pool_events_api_reads_this_distributor_only(tmp_path):
     got = ReadOnlyDB(tmp_path / "crawl.sqlite", distributor=dist).pool_events()
     assert got == {"deposit": {"tx": "0x" + "1" * 64, "amount": "5"}, "synced_block": 100}
     assert ReadOnlyDB(tmp_path / "crawl.sqlite").pool_events() == {}
+
+
+def test_today_estimate_splits_the_capped_pool_like_compute_rewards(tmp_path):
+    import json
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB
+    dist = "0x" + "b" * 40
+    noon = 20818 * 86400 + 12 * 3600
+    st = Store(tmp_path / "crawl.sqlite")
+    st.upsert_crawler("team1", "satoshi")
+    st.upsert_crawler("x1", "alice", "0x" + "a" * 40)
+    st.upsert_crawler("x2", "bob", "0x" + "c" * 40)
+    st.execute("UPDATE crawlers SET chain_id=CAST(substr(id, 2) AS INTEGER) WHERE id LIKE 'x%'")
+    for i, (cid, tok, ts) in enumerate([("x1", 300, noon - 60), ("x2", 100, noon - 30), ("team1", 999, noon),
+                                        ("x2", 500, noon - 86400)]):  # the last one is from yesterday
+        st.execute("INSERT INTO documents (url, domain, kind, text, words, est_tokens, relevance, judge, sha256, "
+                   "crawler_id, fetched_at) VALUES (?, 'a.io', 'html', 't', 1, ?, 1, 'lexicon', ?, ?, ?)",
+                   (f"https://a.io/{i}", tok, str(i), cid, ts))
+    st.meta_set(f"pool:{dist}", json.dumps({"balance": {"available": str(8 * 10**18), "cap": str(5 * 10**18),
+                                                        "block": 1, "time": noon - 100}}))
+    st.close()
+    db = ReadOnlyDB(tmp_path / "crawl.sqlite", distributor=dist)
+    est = db.estimate(noon)
+    assert est["pool"] == str(5 * 10**18) and est["tokens"] == 400 and est["day"] == "2026-12-31"
+    assert est["per"]["x1"]["reward"] == str(375 * 10**16) and est["per"]["x2"]["reward"] == str(125 * 10**16)
+    assert "team1" not in est["per"]
+    assert db.estimate(noon + 3600) is None              # pool reading older than 30 minutes
+    assert db.estimate(20819 * 86400 + 600) is None      # first minutes of a day: the nightly run is paying out
+    assert ReadOnlyDB(tmp_path / "crawl.sqlite").estimate(noon) is None  # no distributor configured

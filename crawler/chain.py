@@ -315,6 +315,11 @@ def sync_pool_events(store: Store, rpc: str, distributor: str, start_block: int 
         store.meta_set(pool_key(distributor), json.dumps(state))
         store.meta_set(cursor, str(to + 1))
         frm = to + 1
+    # what the next nightly run would pay out if nothing changes: the pool, capped by the daily limit (auto_pool)
+    c = w3.eth.contract(address=addr, abi=DISTRIBUTOR_ABI)
+    state["balance"] = {"available": str(c.functions.available().call()), "cap": str(c.functions.maxPerEpoch().call()),
+                        "block": head, "time": int(time.time())}
+    store.meta_set(pool_key(distributor), json.dumps(state))
     return state
 
 

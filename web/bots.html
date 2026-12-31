@@ -197,8 +197,8 @@ td.num,th.num{text-align:right}
       <p class="sub">What each of your crawlers has read and kept so far. New crawlers appear here within about five minutes.</p>
       <div class="table-box">
         <table>
-          <thead><tr><th>Crawler</th><th class="num">Pages read</th><th class="num">Pages kept</th><th class="num">Tokens added</th><th class="num">OKB earned</th></tr></thead>
-          <tbody id="my-crawlers"><tr><td colspan="5" class="empty">Connect a wallet to see your crawlers.</td></tr></tbody>
+          <thead><tr><th>Crawler</th><th class="num">Pages read</th><th class="num">Pages kept</th><th class="num">Tokens added</th><th class="num">OKB earned</th><th class="num" title="What this crawler would get for today (UTC) if the day ended now and the pool stayed as it is">Today (est.)</th></tr></thead>
+          <tbody id="my-crawlers"><tr><td colspan="6" class="empty">Connect a wallet to see your crawlers.</td></tr></tbody>
         </table>
       </div>
     </div>
@@ -414,7 +414,7 @@ td.num,th.num{text-align:right}
     const tb = $("my-crawlers"); tb.replaceChildren();
     if (!list.length) {
       const tr = document.createElement("tr"); const td = document.createElement("td");
-      td.colSpan = 5; td.className = "empty"; td.textContent = "You don't have a crawler yet. Start one above.";
+      td.colSpan = 6; td.className = "empty"; td.textContent = "You don't have a crawler yet. Start one above.";
       tr.appendChild(td); tb.appendChild(tr); return;
     }
     for (const c of list) {
@@ -425,7 +425,8 @@ td.num,th.num{text-align:right}
       const link = document.createElement("a"); link.textContent = "@" + c.name; link.href = "crawler.html?id=" + encodeURIComponent(c.page_id || "");
       name.append(dot, link);
       const earned = BigInt(c.earned || "0");
-      const cells = [document.createElement("td"), td(fmtNum(c.pages)), td(fmtNum(c.docs)), td(fmtNum(c.tokens)), td(earned ? fmtOkb(earned) : "0")];
+      const cells = [document.createElement("td"), td(fmtNum(c.pages)), td(fmtNum(c.docs)), td(fmtNum(c.tokens)), td(earned ? fmtOkb(earned) : "0"),
+                     td(c.est_today == null ? "—" : "≈ " + fmtOkb(BigInt(c.est_today)))];
       cells[0].appendChild(name); tr.append(...cells); tb.appendChild(tr);
     }
   }

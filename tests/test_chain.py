@@ -150,7 +150,10 @@ def test_full_chain_flow(site, tmp_path):  # noqa: F811
     assert pool["deposit"]["from"] == w3.eth.account.from_key(KEYS[0]).address
     assert pool["epoch"]["epoch"] == res["epoch"] and pool["epoch"]["total"] == res["total"]
     assert w3.eth.get_transaction_receipt(pool["epoch"]["tx"])["status"] == 1
-    assert chain.sync_pool_events(store, RPC, dep["distributor"]) == pool  # continues, nothing new
+    assert int(pool["balance"]["available"]) == w3.to_wei(2, "ether") - int(res["total"])  # left after the posted day
+    assert pool["balance"]["cap"] == str(dist.functions.maxPerEpoch().call())
+    again = chain.sync_pool_events(store, RPC, dep["distributor"])  # continues, nothing new
+    assert {k: again[k] for k in ("deposit", "epoch")} == {k: pool[k] for k in ("deposit", "epoch")}
 
     # 6b) On-chain verification of the ML-DSA-65 signature (ContributionVerifier)
     if dep.get("verifier"):

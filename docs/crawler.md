@@ -71,6 +71,11 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
   (the first run scans from `OKRAWL_START_BLOCK`, 100 blocks per request, a few minutes). `bots.html` uses it for the
   reward timing rows: it reads each transaction back from X Layer before showing it, and hides the rows when the
   chain can't be read. The countdown time and the deposit schedule sentence are meta tags at the top of `bots.html`.
+- "Today (est.)": `chain sync` also reads the pool (`available()`, capped by `maxPerEpoch()`), and `/api/stats`
+  (`estimate`, and `est_today` per crawler) splits it by the clean tokens each registered crawler added since 00:00 UTC,
+  with the same formula as the nightly run. It answers what each crawler would get if the day ended now; it is hidden
+  when the pool reading is older than 30 minutes and during the first 30 minutes of a UTC day, while the nightly run
+  pays the day before. Shown on the leaderboard, the crawler page and `bots.html`.
 - If the page cannot reach the API, it runs on sample data with a clear "Demo data" banner, for serverless previews.
 - When exposing it to the internet, put Caddy or nginx in front (HTTPS). nginx needs `proxy_buffering off;` for
   `/api/stream`.

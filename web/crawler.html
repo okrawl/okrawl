@@ -182,6 +182,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
         <div id="rw-community" hidden>
           <div class="earned"><b id="rw-total">0</b><span>OKB</span></div>
           <p class="lead" id="rw-sub"></p>
+          <p class="lead" id="rw-est" hidden></p>
           <div id="rw-days"></div>
         </div>
       </section>
@@ -324,6 +325,14 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
       $("rw-sub").textContent = days.length
         ? `Earned in total over ${days.length} ${days.length === 1 ? "day" : "days"} since it started. This is everything it has earned, so it does not drop when its owner claims.`
         : "Nothing yet. Rewards are worked out once a day (UTC), after the crawler's first full day.";
+      const est = $("rw-est"); est.hidden = c.est_today == null;
+      if (c.est_today != null) {
+        est.textContent = BigInt(c.est_today) > 0n
+          ? `Today so far (estimate): ≈ ${okb(c.est_today)} OKB for ${fmt(c.tokens_today)} new tokens, if the day ended now and the pool stayed as it is. Changes until 00:00 UTC; paid after 00:15 UTC. Not a promise.`
+          : c.tokens_today > 0
+            ? `Today so far: ${fmt(c.tokens_today)} new tokens. The pool is empty right now; the treasury deposits before 00:00 UTC.`
+            : "Today so far: no new text yet, so no reward for today at the moment.";
+      }
       const box = $("rw-days"); box.replaceChildren();
       for (const d of days.slice(0, 30)) {
         const row = el("div", "rday");

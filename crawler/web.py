@@ -80,6 +80,28 @@ class ReadOnlyDB:
         out["synced_block"] = int(c[0]["value"]) - 1 if c else None  # last block scanned
         return out
 
+    def estimate(self, now: float) -> dict | None:
+        """Today's (UTC) rewards so far, if the day ended now: the pool the nightly run would pay (what is waiting in
+        RewardDistributor, capped by the daily limit, as last read by `chain sync`), split by the clean tokens each
+        registered crawler has added today. Same selection and formula as `chain.compute_rewards`.
+
+        None when the pool reading is missing or older than 30 minutes, and in the first 30 minutes of a UTC day,
+        while the nightly run is still paying the day before out of the same pool."""
+        bal = self.pool_events().get("balance")
+        if not bal or now - bal.get("time", 0) > 1800 or now % 86400 < 1800:
+            return None
+        pool = min(int(bal["available"]), int(bal["cap"]))
+        day0 = now // 86400 * 86400
+        rows = self.q(
+            "SELECT c.id, COALESCE(SUM(d.est_tokens),0) AS tokens FROM crawlers c JOIN documents d "
+            "ON d.crawler_id=c.id AND d.fetched_at >= ? AND d.fetched_at < ? "
+            "WHERE c.chain_id IS NOT NULL AND c.owner IS NOT NULL GROUP BY c.id", (day0, day0 + 86400))
+        total = sum(r["tokens"] for r in rows)
+        per = {r["id"]: {"tokens": r["tokens"], "reward": str(pool * r["tokens"] // total if total else 0)}
+               for r in rows}
+        return {"day": time.strftime("%Y-%m-%d", time.gmtime(day0)), "pool": str(pool), "available": bal["available"],
+                "cap": bal["cap"], "as_of": bal["time"], "tokens": total, "per": per}
+
     _stats_cache: tuple[float, dict] | None = None
     _rewards_cache: tuple[float, dict] | None = None
 
@@ -120,6 +142,7 @@ class ReadOnlyDB:
     def _stats(self, now: float) -> dict:
         one = lambda s, p=(): self.q(s, p)[0][0]
         rw = self.rewards()
+        est = self.estimate(now)
         tokens = one("SELECT COALESCE(SUM(est_tokens),0) FROM documents")
         outcomes = {r[0]: r[1] for r in self.q("SELECT outcome, COUNT(*) FROM events GROUP BY outcome")}
         crawlers = []
@@ -138,6 +161,11 @@ class ReadOnlyDB:
                 # OKB (wei, as a string) earned since it started; never goes down when the owner claims
                 "earned": None if r["chain_id"] is None else str(rw["per"].get(r["chain_id"], 0)),
                 "chain_id": r["chain_id"],
+                # estimated OKB for today so far (wei string); None for team crawlers or when no estimate
+                "est_today": None if r["chain_id"] is None or est is None
+                else est["per"].get(r["id"], {}).get("reward", "0"),
+                "tokens_today": None if r["chain_id"] is None or est is None
+                else est["per"].get(r["id"], {}).get("tokens", 0),
                 "current_url": r["current_url"] if r["status"] == "running" else None,
                 "pages": r["pages"], "docs": r["docs"], "tokens": r["tokens"],
                 "share": round(r["tokens"] / tokens, 4) if tokens else 0.0,
@@ -156,6 +184,7 @@ class ReadOnlyDB:
             "outcomes": {k: outcomes.get(k, 0) for k in PUBLIC_OUTCOMES},
             "crawlers": crawlers,
             "rewards": {"earned": str(rw["total"]), "days": rw["posted_days"]},
+            "estimate": None if est is None else {k: v for k, v in est.items() if k != "per"},
             "models": models,
             "updated_at": now,
         }
@@ -225,10 +254,12 @@ class ReadOnlyDB:
             "(SELECT COALESCE(SUM(est_tokens),0) FROM documents d WHERE d.crawler_id=c.id) AS tokens "
             "FROM crawlers c WHERE c.chain_id IS NOT NULL AND lower(c.owner)=lower(?) ORDER BY c.chain_id", (address,))
         per = self.rewards()["per"]
+        est = self.estimate(time.time())
         return [{"id": r["chain_id"], "page_id": r["id"], "name": r["name"],
                  "status": "stopped" if r["stopped_at"] else r["status"],
                  "pages": r["pages"], "docs": r["docs"], "tokens": r["tokens"], "since": r["created_at"],
-                 "earned": str(per.get(r["chain_id"], 0))} for r in rows]
+                 "earned": str(per.get(r["chain_id"], 0)),
+                 "est_today": None if est is None else est["per"].get(r["id"], {}).get("reward", "0")} for r in rows]
 
     def crawler(self, cid: str) -> dict | None:
         """One crawler's page: totals, how its pages turned out, the sites it read and what it kept lately."""

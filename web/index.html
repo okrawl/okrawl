@@ -246,6 +246,10 @@ td.rank{color:var(--grey-3);width:44px}
 .earned-line b{color:var(--white);font-weight:700}
 td.earned{font-weight:500}
 tr.team td.earned{color:var(--grey-2)}
+table.no-est .est{display:none}
+td.est{color:var(--grey-4)}
+.est-line{margin:6px 0 0;font-size:14px;color:var(--grey-3)}
+.est-line b{color:var(--white);font-weight:500}
 .cname a{text-decoration:none}
 .cname a:hover{text-decoration:underline}
 .ctag{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;border:1px solid var(--grey-3);color:var(--grey-4);font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase}
@@ -420,9 +424,10 @@ footer .soon{color:var(--grey-2)}
     <h2 id="board-h">Crawlers</h2>
     <p class="sub">Ranked by the unique text each one added. A community crawler's share of each day's new text is its share of that day's rewards; team crawlers earn nothing. Tap a name to see its stats.</p>
     <p class="earned-line" id="board-earned">Rewards start at launch: from then on, every OKB a crawler earns is added up here, and the total never drops when its owner claims.</p>
+    <p class="est-line" id="board-est" hidden></p>
     <div class="table-box">
-      <table>
-        <thead><tr><th>#</th><th>Crawler</th><th>Owner</th><th class="num">Pages read</th><th class="num">Pages kept</th><th class="num">Tokens</th><th class="num">Share</th><th class="num" title="All OKB this crawler has earned since it started, including what its owner has claimed">OKB earned</th></tr></thead>
+      <table id="board-table" class="no-est">
+        <thead><tr><th>#</th><th>Crawler</th><th>Owner</th><th class="num">Pages read</th><th class="num">Pages kept</th><th class="num">Tokens</th><th class="num">Share</th><th class="num" title="All OKB this crawler has earned since it started, including what its owner has claimed">OKB earned</th><th class="num est" title="Estimate: what this crawler would get for today (UTC) if the day ended now and the pool stayed as it is">Today (est.)</th></tr></thead>
         <tbody id="board"></tbody>
       </table>
     </div>
@@ -1338,7 +1343,7 @@ footer .soon{color:var(--grey-2)}
 
     const tb = $("board"); tb.replaceChildren();
     if (!s.crawlers.length) {
-      const tr = el("tr"); const td = el("td", null, "No crawlers yet."); td.colSpan = 8; tr.appendChild(td); tb.appendChild(tr);
+      const tr = el("tr"); const td = el("td", null, "No crawlers yet."); td.colSpan = 9; tr.appendChild(td); tb.appendChild(tr);
     }
     s.crawlers.forEach((c, i) => {
       const tr = el("tr", c.team ? "team" : null);
@@ -1351,10 +1356,20 @@ footer .soon{color:var(--grey-2)}
       share.append(m, el("span", null, (c.share * 100).toFixed(1) + "%"));
       const cells = [el("td", "rank", String(i + 1)), el("td"), el("td", null, c.owner || (c.team ? "OKrawl team" : "—")), el("td", "num", fmt(c.pages)),
                      el("td", "num", fmt(c.docs)), el("td", "num", fmt(c.tokens)), el("td", "num"),
-                     el("td", "num earned", c.team ? "—" : okb(c.earned))];
+                     el("td", "num earned", c.team ? "—" : okb(c.earned)),
+                     el("td", "num est", c.team || c.est_today == null ? "—" : "≈ " + okb(c.est_today))];
       if (c.team) cells[7].title = "Team crawlers earn no rewards";
       cells[1].appendChild(name); cells[6].appendChild(share); tr.append(...cells); tb.appendChild(tr);
     });
+    const est = s.estimate;  // null when the server has no fresh pool reading: the column and line stay hidden
+    $("board-table").classList.toggle("no-est", !est);
+    const estLine = $("board-est"); estLine.hidden = !est;
+    if (est) {
+      const pool = BigInt(est.pool || "0");
+      if (pool === 0n) estLine.textContent = "Today (est.): the pool is empty right now. The treasury deposits 40% of the trading fees before 00:00 UTC; estimates appear once it does.";
+      else estLine.replaceChildren(document.createTextNode("Today (est.): "), el("b", null, okb(est.pool) + " OKB"),
+        document.createTextNode(" is in the pool now. If the day ended now, it would be shared by the new text each community crawler added today. It changes until 00:00 UTC as crawlers add text and the treasury deposits; it is paid after 00:15 UTC. An estimate, not a promise."));
+    }
     const rw = s.rewards || { earned: "0", days: 0 };
     if (rw.days > 0) {
       const line = $("board-earned"); line.replaceChildren(document.createTextNode("Crawlers have earned "),
