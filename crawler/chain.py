@@ -273,6 +273,51 @@ def sync_spawns(store: Store, rpc: str, registry: str, start_block: int = 0, chu
     return added
 
 
+DEPOSITED_TOPIC = "0x" + keccak(text="Deposited(address,uint256)").hex()
+EPOCH_POSTED_TOPIC = "0x" + keccak(text="EpochPosted(uint64,bytes32,bytes32,uint256)").hex()
+
+
+def pool_key(distributor: str) -> str:
+    return f"pool:{distributor.lower()}"
+
+
+def sync_pool_events(store: Store, rpc: str, distributor: str, start_block: int = 0, chunk: int = 100) -> dict:
+    """Remembers the latest Deposited and EpochPosted events of RewardDistributor, for the site's reward timing.
+
+    Only the transaction hash, block and decoded values are stored; the site reads each transaction back from the
+    chain itself before showing it. Continues from where the last run stopped (100-block log limit, as above)."""
+    from eth_abi import decode as abi_decode
+    w3 = _w3(rpc)
+    addr = to_checksum_address(distributor)
+    cursor = f"pool-sync:{distributor.lower()}"
+    frm = int(store.meta_get(cursor, str(start_block)))
+    head = w3.eth.block_number
+    state = json.loads(store.meta_get(pool_key(distributor), "{}"))
+    while frm <= head:
+        to = min(frm + chunk - 1, head)
+        logs = w3.eth.get_logs({"address": addr, "fromBlock": frm, "toBlock": to,
+                                "topics": [[DEPOSITED_TOPIC, EPOCH_POSTED_TOPIC]]})
+        for lg in sorted(logs, key=lambda x: (x["blockNumber"], x["logIndex"])):
+            topic = "0x" + bytes(lg["topics"][0]).hex()
+            data = bytes(lg["data"])
+            ts = w3.eth.get_block(lg["blockNumber"])["timestamp"]
+            rec = {"tx": "0x" + bytes(lg["transactionHash"]).hex(), "block": lg["blockNumber"], "time": ts}
+            if topic == DEPOSITED_TOPIC:
+                (amount,) = abi_decode(["uint256"], data)
+                rec |= {"from": to_checksum_address(bytes(lg["topics"][1])[-20:]), "amount": str(amount)}
+                state["deposit"] = rec
+            else:
+                epoch = int.from_bytes(bytes(lg["topics"][1]), "big")
+                _, _, total = abi_decode(["bytes32", "bytes32", "uint256"], data)
+                rec |= {"epoch": epoch, "day": datetime.fromtimestamp(epoch * 86400, timezone.utc).strftime("%Y-%m-%d"),
+                        "total": str(total)}
+                state["epoch"] = rec
+        store.meta_set(pool_key(distributor), json.dumps(state))
+        store.meta_set(cursor, str(to + 1))
+        frm = to + 1
+    return state
+
+
 def _send(w3, fn, key: str) -> str:
     acct = w3.eth.account.from_key(key)
     tx = fn.build_transaction({"from": acct.address, "nonce": w3.eth.get_transaction_count(acct.address),

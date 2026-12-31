@@ -38,8 +38,10 @@ def _short_owner(addr: str | None) -> str | None:
 class ReadOnlyDB:
     """A separate read-only connection per thread. WAL lets it read while the crawlers write."""
 
-    def __init__(self, path: Path, hidden: tuple[str, ...] = (), registry: str | None = None):
+    def __init__(self, path: Path, hidden: tuple[str, ...] = (), registry: str | None = None,
+                 distributor: str | None = None):
         self.path = path
+        self.distributor = distributor
         # daily reward files (written by `crawler chain daily`); only this registry's network counts
         self.rewards_dir = path.parent / "rewards"
         self.registry = registry
@@ -64,6 +66,19 @@ class ReadOnlyDB:
         return self.conn().execute(sql, params).fetchall()
 
     # ---- API data ----
+    def pool_events(self) -> dict:
+        """Latest Deposited and EpochPosted events of this network's RewardDistributor (from `chain sync`)."""
+        if not self.distributor:
+            return {}
+        try:
+            r = self.q("SELECT value FROM meta WHERE key=?", (f"pool:{self.distributor.lower()}",))
+        except sqlite3.OperationalError:
+            return {}
+        out = json.loads(r[0]["value"]) if r else {}
+        c = self.q("SELECT value FROM meta WHERE key=?", (f"pool-sync:{self.distributor.lower()}",))
+        out["synced_block"] = int(c[0]["value"]) - 1 if c else None  # last block scanned
+        return out
+
     _stats_cache: tuple[float, dict] | None = None
     _rewards_cache: tuple[float, dict] | None = None
 
@@ -316,6 +331,8 @@ def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] =
             try:
                 if u.path == "/api/stats":
                     return self._json(db.stats())
+                if u.path == "/api/pool":
+                    return self._json({"distributor": db.distributor, **db.pool_events()})
                 if u.path == "/api/events":
                     after = int(qs.get("after", ["0"])[0] or 0)
                     limit = int(qs.get("limit", ["60"])[0] or 60)
@@ -384,8 +401,8 @@ def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] =
 
 def serve(db_path: Path, host: str = "127.0.0.1", port: int = 8080, web_dir: Path = WEB_DIR,
           allow_origins: tuple[str, ...] = (), hidden_crawlers: tuple[str, ...] = (),
-          registry: str | None = None) -> ThreadingHTTPServer:
-    db = ReadOnlyDB(db_path, hidden_crawlers, registry)
+          registry: str | None = None, distributor: str | None = None) -> ThreadingHTTPServer:
+    db = ReadOnlyDB(db_path, hidden_crawlers, registry, distributor)
     srv = ThreadingHTTPServer((host, port), make_handler(db, web_dir, allow_origins))
     srv.daemon_threads = True
     return srv

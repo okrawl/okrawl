@@ -12,6 +12,9 @@
 <meta name="okrawl-chain-name" content="X Layer">
 <meta name="okrawl-rpc" content="https://rpc.xlayer.tech">
 <meta name="okrawl-explorer" content="https://web3.okx.com/explorer/x-layer">
+<!-- Reward timing. The server's okrawl-rewards timer runs at this UTC time (deploy/okrawl-rewards.timer). -->
+<meta name="okrawl-reward-time-utc" content="00:15">
+<meta name="okrawl-pool-schedule" content="The treasury deposits 40% of OKrawl's trading fees into the pool before 00:00 UTC. Rewards for the day are ready at 00:15 UTC.">
 <meta name="okrawl-token" content="0x995d04b41e7c5a8ba0c8b19d2201dee936b16e75">
 <meta name="okrawl-registry" content="0x5bf0C39A88bEcf988DE88cC23Ecd77c40643Ab23">
 <meta name="okrawl-distributor" content="0xb5323DF0F77Ab616ba794e3be460743257233E78">
@@ -105,6 +108,9 @@ label.field{display:block;font-weight:500;margin-bottom:8px}
 .terms dt{color:var(--grey-3);font-size:14px}
 .terms dd{margin:4px 0 0;font-size:20px;font-weight:500;letter-spacing:-0.01em}
 .terms dd small{display:block;font-size:14px;font-weight:400;color:var(--grey-3);letter-spacing:0;margin-top:2px}
+.terms dd small.schedule{color:var(--grey-4);margin-top:8px}
+.terms dd a.tx{display:block;font-size:14px;font-weight:400;margin-top:4px}
+.terms .count{font-variant-numeric:tabular-nums}
 @media (max-width:900px){.hero{grid-template-columns:minmax(0,1fr);gap:32px}}
 </style>
 <main class="wrap">
@@ -148,7 +154,10 @@ label.field{display:block;font-weight:500;margin-bottom:8px}
     </div>
 
     <dl class="terms" aria-label="How it works">
-      <div><dt>Reward pool, live on X Layer</dt><dd id="pool-okb">…<small id="pool-sub">OKB in the reward contract waiting to be shared between crawler owners. Anyone can check it on chain.</small></dd></div>
+      <div><dt>Reward pool, live on X Layer</dt><dd id="pool-okb">…<small id="pool-sub">OKB in the reward contract waiting to be shared between crawler owners. Anyone can check it on chain.</small><small class="schedule" id="pool-schedule" hidden></small></dd></div>
+      <div id="t-next" hidden><dt>Next reward calculation</dt><dd><span class="count" id="next-calc">…</span><small id="next-calc-sub"></small></dd></div>
+      <div id="t-deposit" hidden><dt>Last deposit to the pool</dt><dd><span id="last-dep">…</span><small id="last-dep-sub"></small></dd></div>
+      <div id="t-epoch" hidden><dt>Last reward day</dt><dd><span id="last-epoch">…</span><small id="last-epoch-sub"></small></dd></div>
       <div><dt>Crawlers sharing it</dt><dd id="pool-crawlers">…<small id="pool-sub2">Crawlers started with OKRAWL that are running now. Team crawlers earn nothing.</small></dd></div>
       <div><dt>Cost</dt><dd>1,000,000 OKRAWL<small>0.1% of supply, burned to 0x…dEaD. Nobody can take it back.</small></dd></div>
       <div><dt>Rewards</dt><dd>40% of OKrawl's trading fee<small>Each trade pays 3%: 2% to OKrawl, 1% to the launchpad. Crawler owners get 40% of OKrawl's 2%, paid in OKB and worked out once a day for the day before.</small></dd></div>
@@ -490,6 +499,90 @@ td.num,th.num{text-align:right}
     $("pool-okb").appendChild(a);
   }
   loadPool(); setInterval(loadPool, 60000);
+
+  /* ---------------- reward timing ---------------- */
+  // Countdown to the server's daily reward run, plus the last deposit and the last posted day. The server only
+  // remembers which transactions to look at (/api/pool); every value shown is read back from X Layer here, and a
+  // row is hidden rather than shown when the chain can't be read.
+  const RUN_UTC = (meta("okrawl-reward-time-utc") || "00:15").split(":").map(Number);
+  const SCHEDULE = meta("okrawl-pool-schedule");
+  if (SCHEDULE && !SOON) { $("pool-schedule").textContent = SCHEDULE; $("pool-schedule").hidden = false; }
+  const dayFmt = (d) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+  const hm = (d, o = {}) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", ...o });
+  const whenFmt = (d) => `${dayFmt(d)}, ${hm(d, { timeZone: "UTC" })} UTC (${hm(d, { timeZoneName: "short" })} your time)`;
+  const two = (n) => String(n).padStart(2, "0");
+  function nextRun(now = new Date()) {
+    const t = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), RUN_UTC[0], RUN_UTC[1] || 0));
+    if (t <= now) t.setUTCDate(t.getUTCDate() + 1);
+    return t;
+  }
+  function tick() {
+    const now = new Date(), t = nextRun(now), s = Math.max(0, Math.floor((t - now) / 1000));
+    $("next-calc").textContent = `in ${Math.floor(s / 3600)} h ${two(Math.floor(s / 60) % 60)} min ${two(s % 60)} s`;
+    const forDay = new Date(t.getTime() - 86400000);
+    const local = hm(t, { timeZoneName: "short" });
+    $("next-calc-sub").textContent = `Every day at ${two(RUN_UTC[0])}:${two(RUN_UTC[1] || 0)} UTC (${local} your time). ` +
+      `It works out the rewards for ${dayFmt(forDay)} (UTC).`;
+  }
+  const EV_IFACE = typeof ethers !== "undefined" ? new ethers.Interface([
+    "event Deposited(address indexed from, uint256 amount)",
+    "event EpochPosted(uint64 indexed epoch, bytes32 rewardsRoot, bytes32 datasetRoot, uint256 total)"]) : null;
+  function txAnchor(hash) {
+    const a = document.createElement("a"); a.className = "tx"; a.href = txLink(hash); a.target = "_blank"; a.rel = "noopener";
+    a.textContent = "View transaction"; return a;
+  }
+  // Reads the transaction's receipt from X Layer and returns the named event this distributor emitted in it.
+  async function onChainEvent(hash, name) {
+    if (!/^0x[0-9a-fA-F]{64}$/.test(hash || "")) throw new Error("bad hash");
+    const rc = await reader.getTransactionReceipt(hash);
+    if (!rc || rc.status !== 1) throw new Error("no receipt");
+    for (const lg of rc.logs) {
+      if (lg.address.toLowerCase() !== CFG.distributor.toLowerCase()) continue;
+      const ev = EV_IFACE.parseLog(lg);
+      if (ev && ev.name === name) {
+        const blk = await reader.getBlock(rc.blockNumber);
+        return { args: ev.args, time: new Date(Number(blk.timestamp) * 1000) };
+      }
+    }
+    throw new Error("event not in transaction");
+  }
+  async function loadTiming() {
+    let j;
+    try {
+      j = await (await fetch(`${CFG.api}/api/pool`)).json();
+      if (!j.distributor || j.distributor.toLowerCase() !== CFG.distributor.toLowerCase()) throw new Error("other network");
+      // the chain must be reachable, and the server's scan up to date, before "None yet" can be true
+      const head = await reader.getBlockNumber();
+      j.current = j.synced_block != null && head - j.synced_block < 1200;
+    } catch { $("t-deposit").hidden = $("t-epoch").hidden = true; return; }
+    try {
+      if (!j.deposit) {
+        if (!j.current) throw new Error("not synced");
+        $("last-dep").textContent = "None yet"; $("last-dep-sub").textContent = "No OKB has been deposited into the pool since launch.";
+      } else {
+        const ev = await onChainEvent(j.deposit.tx, "Deposited");
+        $("last-dep").textContent = `${fmtOkb(ev.args.amount)} OKB`;
+        $("last-dep-sub").replaceChildren(document.createTextNode(whenFmt(ev.time)), txAnchor(j.deposit.tx));
+      }
+      $("t-deposit").hidden = false;
+    } catch { $("t-deposit").hidden = true; }
+    try {
+      if (!j.epoch) {
+        if (!j.current) throw new Error("not synced");
+        $("last-epoch").textContent = "None yet"; $("last-epoch-sub").textContent = "No reward day has been posted on chain yet.";
+      } else {
+        const ev = await onChainEvent(j.epoch.tx, "EpochPosted");
+        const day = new Date(Number(ev.args.epoch) * 86400000);
+        $("last-epoch").textContent = `${dayFmt(day)} · ${fmtOkb(ev.args.total)} OKB`;
+        $("last-epoch-sub").replaceChildren(document.createTextNode(`Shared between crawler owners. Posted ${whenFmt(ev.time)}.`), txAnchor(j.epoch.tx));
+      }
+      $("t-epoch").hidden = false;
+    } catch { $("t-epoch").hidden = true; }
+  }
+  if (!SOON && reader) {
+    $("t-next").hidden = false; tick(); setInterval(tick, 1000);
+    loadTiming(); setInterval(loadTiming, 120000);
+  }
 
   if (SOON) {
     // no wallet, no form, no simulated crawlers or rewards: just what is true today

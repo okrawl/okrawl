@@ -66,6 +66,11 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
   (a day counts once `crawler chain daily` or `chain post` has put it on chain and written `posted_tx` into the file).
   Claiming does not lower them. With `OKRAWL_REGISTRY` set, files made for another registry (e.g. a testnet
   rehearsal) are ignored, also by `/api/claims/<address>`.
+- `/api/pool` returns the latest `Deposited` and `EpochPosted` events of RewardDistributor (transaction hash, block,
+  values) and the last block scanned. `crawler chain sync` keeps it up to date when `OKRAWL_DISTRIBUTOR` is set
+  (the first run scans from `OKRAWL_START_BLOCK`, 100 blocks per request, a few minutes). `bots.html` uses it for the
+  reward timing rows: it reads each transaction back from X Layer before showing it, and hides the rows when the
+  chain can't be read. The countdown time and the deposit schedule sentence are meta tags at the top of `bots.html`.
 - If the page cannot reach the API, it runs on sample data with a clear "Demo data" banner, for serverless previews.
 - When exposing it to the internet, put Caddy or nginx in front (HTTPS). nginx needs `proxy_buffering off;` for
   `/api/stream`.

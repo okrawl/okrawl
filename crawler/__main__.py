@@ -94,7 +94,8 @@ def main(argv: list[str] | None = None) -> int:
         # OKRAWL_HIDDEN_CRAWLERS: comma-separated crawler ids to leave off the public site (e.g. x1)
         hidden = tuple(x.strip() for x in os.environ.get("OKRAWL_HIDDEN_CRAWLERS", "").split(",") if x.strip())
         srv = serve(st.db_path, a.host, a.port, allow_origins=tuple(a.allow_origin), hidden_crawlers=hidden,
-                    registry=os.environ.get("OKRAWL_REGISTRY") or None)
+                    registry=os.environ.get("OKRAWL_REGISTRY") or None,
+                    distributor=os.environ.get("OKRAWL_DISTRIBUTOR") or None)
         print(f"OKrawl live site: http://{a.host}:{a.port}/")
         try:
             srv.serve_forever()
@@ -134,6 +135,12 @@ def _chain(a, st: Settings) -> int:
     if a.chain_cmd == "sync":
         rpc, reg = _need("XLAYER_RPC", "OKRAWL_REGISTRY")
         print(json.dumps(chain.sync_spawns(store, rpc, reg, a.start_block), indent=2))
+        dist = os.environ.get("OKRAWL_DISTRIBUTOR")
+        if dist:  # latest deposit and reward day, for the timing panel on bots.html
+            try:
+                chain.sync_pool_events(store, rpc, dist, a.start_block)
+            except Exception as e:  # never block the crawler sync and key registration that follow
+                print(f"pool events not synced: {e}", file=sys.stderr)
     elif a.chain_cmd == "keys":
         rpc, reg, key = _need("XLAYER_RPC", "OKRAWL_REGISTRY", "OKRAWL_OPERATOR_KEY")
         print(json.dumps(chain.register_keys(store, rpc, reg, key), indent=2))

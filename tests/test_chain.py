@@ -144,6 +144,14 @@ def test_full_chain_flow(site, tmp_path):  # noqa: F811
     with pytest.raises(RuntimeError):
         chain.post_epoch(RPC, dep["distributor"], KEYS[0], res)  # the same day cannot be posted twice
 
+    # 6a) The site's reward timing: latest deposit and latest posted day, as remembered by `chain sync`
+    pool = chain.sync_pool_events(store, RPC, dep["distributor"], start_block)
+    assert pool["deposit"]["amount"] == str(w3.to_wei(2, "ether"))
+    assert pool["deposit"]["from"] == w3.eth.account.from_key(KEYS[0]).address
+    assert pool["epoch"]["epoch"] == res["epoch"] and pool["epoch"]["total"] == res["total"]
+    assert w3.eth.get_transaction_receipt(pool["epoch"]["tx"])["status"] == 1
+    assert chain.sync_pool_events(store, RPC, dep["distributor"]) == pool  # continues, nothing new
+
     # 6b) On-chain verification of the ML-DSA-65 signature (ContributionVerifier)
     if dep.get("verifier"):
         ver = w3.eth.contract(address=dep["verifier"], abi=chain.VERIFIER_ABI)

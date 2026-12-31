@@ -103,3 +103,18 @@ def test_rewards_earned_add_up_and_ignore_unposted_and_other_networks(tmp_path):
     assert [d["day"] for d in db.crawler("x1")["reward_days"]] == ["d2", "d1"]
     assert db.crawler("team1")["reward_days"] == []
     assert [c["epoch"] for c in claims_for(tmp_path / "rewards", "0x" + "a" * 40, reg)["claims"]] == [1, 2, 3]
+
+
+def test_pool_events_api_reads_this_distributor_only(tmp_path):
+    import json
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB
+    dist = "0x" + "B" * 40
+    st = Store(tmp_path / "crawl.sqlite")
+    st.meta_set(f"pool:{dist.lower()}", json.dumps({"deposit": {"tx": "0x" + "1" * 64, "amount": "5"}}))
+    st.meta_set(f"pool-sync:{dist.lower()}", "101")
+    st.meta_set(f"pool:{'0x' + 'c' * 40}", json.dumps({"epoch": {"tx": "0x" + "2" * 64}}))
+    st.close()
+    got = ReadOnlyDB(tmp_path / "crawl.sqlite", distributor=dist).pool_events()
+    assert got == {"deposit": {"tx": "0x" + "1" * 64, "amount": "5"}, "synced_block": 100}
+    assert ReadOnlyDB(tmp_path / "crawl.sqlite").pool_events() == {}
