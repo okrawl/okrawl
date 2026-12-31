@@ -37,12 +37,12 @@ seed URLs → shared queue → crawlers (headless Chrome) → extract text (HTML
 
 ## The model ladder
 
-| Model | Parameters | Training data |
-| --- | --- | --- |
-| OKrawl-1 | ~42M | 100M tokens |
-| OKrawl-2 | ~125M | 1B tokens |
-| OKrawl-3 | ~350M | 4B tokens |
-| OKrawl-4 | ~1B | 10B tokens |
+| Model | Parameters | Training data | Status |
+| --- | --- | --- | --- |
+| OKrawl-1 | ~42M | 100M tokens | Released: [okrawl/OKrawl-1](https://huggingface.co/okrawl/OKrawl-1) |
+| OKrawl-2 | ~125M | 1B tokens | Collecting data |
+| OKrawl-3 | ~350M | 4B tokens | Collecting data |
+| OKrawl-4 | ~1B | 10B tokens | Collecting data |
 
 Each model card lists the dataset's Merkle root, so anyone can match a model to the exact data it learned from.
 

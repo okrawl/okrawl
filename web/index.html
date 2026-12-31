@@ -227,6 +227,7 @@ h2{font-size:26px;line-height:1.15}
 .meter i{position:absolute;left:0;top:0;bottom:0;background:var(--white)}
 .rung .need{display:flex;justify-content:space-between;font-size:13px;color:var(--grey-3);margin-top:6px}
 .rung.done .need span:last-child{color:var(--white)}
+.rung .need a.released{color:var(--white);font-weight:500;text-underline-offset:3px}
 
 /* leaderboard */
 .board{padding:32px 0 8px}
@@ -1327,7 +1328,11 @@ footer .soon{color:var(--grey-2)}
       const right = el("div"); const meter = el("div", "meter"); const fill = el("i"); fill.style.width = (m.progress * 100) + "%"; meter.appendChild(fill);
       meter.setAttribute("role", "progressbar"); meter.setAttribute("aria-valuemin", "0"); meter.setAttribute("aria-valuemax", "100");
       meter.setAttribute("aria-valuenow", String(Math.round(m.progress * 100))); meter.setAttribute("aria-label", m.name + " data progress");
-      const need = el("div", "need"); need.append(el("span", null, `${fmt(Math.min(s.dataset_tokens, m.tokens_needed))} of ${fmt(m.tokens_needed)} tokens`), el("span", null, m.progress >= 1 ? "Ready to train" : Math.floor(m.progress * 100) + "%"));
+      let status = el("span", null, m.progress >= 1 ? "Ready to train" : Math.floor(m.progress * 100) + "%");
+      if (m.hf && /^[\w.-]+\/[\w.-]+$/.test(m.hf)) {  // trained and published: link to the open weights
+        status = el("a", "released", "Released · open weights ↗"); status.href = `https://huggingface.co/${m.hf}`; status.target = "_blank"; status.rel = "noopener";
+      }
+      const need = el("div", "need"); need.append(el("span", null, `${fmt(Math.min(s.dataset_tokens, m.tokens_needed))} of ${fmt(m.tokens_needed)} tokens`), status);
       right.append(meter, need); r.append(n, right); lad.appendChild(r);
     }
 
@@ -1436,7 +1441,7 @@ footer .soon{color:var(--grey-2)}
     const crawlers = names.map((n, i) => ({ id: "d" + i, name: n, owner: owners[i], team: !owners[i], earned: owners[i] ? String(BigInt(seedTok[i]) * 10n ** 11n) : null, status: "running", current_url: null, pages: seedDocs[i] * 2 + 37, docs: seedDocs[i], tokens: seedTok[i], share: 0 }));
     const out = { kept: 0, offtopic: 0, duplicate: 0, near_duplicate: 0, thin: 0, error: 0, robots: 0 };
     let id = 0, tokens = 0, pages = 0, docs = 0; const doms = new Set(); const t0 = Date.now() / 1000;
-    const ladder = [["OKrawl-1", "42M", 100e6], ["OKrawl-2", "125M", 1e9], ["OKrawl-3", "350M", 4e9], ["OKrawl-4", "1B", 10e9]];
+    const ladder = [["OKrawl-1", "42M", 100e6, "okrawl/OKrawl-1"], ["OKrawl-2", "125M", 1e9], ["OKrawl-3", "350M", 4e9], ["OKrawl-4", "1B", 10e9]];
     const base = 1.31e6;
     function stats() {
       const tot = crawlers.reduce((a, c) => a + c.tokens, 0) || 1;
@@ -1444,7 +1449,7 @@ footer .soon{color:var(--grey-2)}
       return { dataset_tokens: base + tokens, pages_read: 2140 + pages, docs_kept: 911 + docs, domains: 37 + doms.size,
                pages_per_min: 21.4, crawlers_awake: crawlers.length, outcomes: { ...out, kept: out.kept + 911, offtopic: out.offtopic + 830, duplicate: out.duplicate + 240, thin: out.thin + 120, robots: out.robots + 39 },
                crawlers: [...crawlers].sort((a, b) => b.tokens - a.tokens),
-               models: ladder.map(([name, params, need]) => ({ name, params, tokens_needed: need, progress: Math.min(1, (base + tokens) / need) })) };
+               models: ladder.map(([name, params, need, hf]) => ({ name, params, tokens_needed: need, hf, progress: Math.min(1, (base + tokens) / need) })) };
     }
     function step(i) {
       const c = crawlers[i]; const [url, outcome] = PAGES[Math.floor(Math.random() * PAGES.length)];

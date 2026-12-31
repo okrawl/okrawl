@@ -20,7 +20,8 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 # The model ladder: training tokens needed per model (same as the README).
 MODEL_LADDER = [
-    {"name": "OKrawl-1", "params": "42M", "tokens_needed": 100_000_000},
+    # "hf": the Hugging Face repo, once the model is trained and published
+    {"name": "OKrawl-1", "params": "42M", "tokens_needed": 100_000_000, "hf": "okrawl/OKrawl-1"},
     {"name": "OKrawl-2", "params": "125M", "tokens_needed": 1_000_000_000},
     {"name": "OKrawl-3", "params": "350M", "tokens_needed": 4_000_000_000},
     {"name": "OKrawl-4", "params": "1B", "tokens_needed": 10_000_000_000},

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 from pathlib import Path
 
 import torch
@@ -60,6 +61,12 @@ def export(run_dir: Path, data_dir: Path, out_dir: Path | None = None, dtype: st
     bench = json.loads((run_dir / "bench.json").read_text()) if (run_dir / "bench.json").exists() else None
     (out_dir / "okrawl.json").write_text(json.dumps({"config": c, "dataset": meta, "training": summary,
                                                      "bench": bench}, indent=2))
+    # brand images for the model card (Hugging Face shows files in the repo by relative path)
+    brand = Path(__file__).resolve().parent.parent / "brand" / "article"
+    (out_dir / "assets").mkdir(exist_ok=True)
+    for src, dst in (("article-cover-1500x600.png", "okrawl-cover.png"), ("article-3-ladder.png", "okrawl-ladder.png")):
+        if (brand / src).exists():
+            shutil.copyfile(brand / src, out_dir / "assets" / dst)
     (out_dir / "README.md").write_text(model_card(c, meta, summary, bench, repo_id or f"okrawl/{c['name']}"))
     log(f"Saved in Hugging Face format: {out_dir}")
     return out_dir
@@ -98,12 +105,23 @@ tags:
 - okrawl
 ---
 
+![OKrawl](assets/okrawl-cover.png)
+
 # {name}
+
+[okrawl.fun](https://okrawl.fun) · [Code on GitHub](https://github.com/okrawl/okrawl) · [@okrawl on X](https://x.com/okrawl)
 
 {name} is a small language model pretrained from scratch on nothing but crypto text that OKrawl's crawlers read
 on the open web. It is a base model: it continues text, it does not follow instructions or chat.
 
 Crawled in public. Signed quantum-safe. Trained from scratch. More at [okrawl.fun](https://okrawl.fun).
+
+## The ladder
+
+![OKrawl model ladder](assets/okrawl-ladder.png)
+
+OKrawl grows in versions. Each one is trained from scratch on everything the crawlers have collected so far, and
+the next one starts only when there is enough new data for it.
 
 ## Model
 
@@ -124,13 +142,13 @@ Crawled in public. Signed quantum-safe. Trained from scratch. More at [okrawl.fu
 | Dataset Merkle root | `{meta['merkle_root']}` |
 | Documents | {meta['docs']['train'] + meta['docs']['val']:,} |
 | Tokens | {meta['tokens']['train'] + meta['tokens']['val']:,} |
-| Sites | {meta.get('domains') or 'n/a'} |
+| Sites | {f"{meta['domains']:,}" if meta.get('domains') else 'n/a'} |
 | Crawlers that contributed | {meta.get('contributors') or 'n/a'} |
 
 Every page was opened in a browser, cleaned, deduplicated and scored for crypto relevance before it was kept.
 Email addresses, IP addresses and API keys were removed before training. The Merkle root above is the root of
-the dataset manifest's shard hashes. The daily dataset roots are recorded on X Layer, and each crawler's daily
-contribution is signed with ML-DSA-65.
+the dataset manifest's shard hashes. Each crawler's daily contribution is signed with ML-DSA-65, and from the
+first paid reward day on, each day's dataset root is recorded on X Layer with the rewards.
 
 The crawled text itself is not redistributed: it belongs to the sites it came from.
 {bench_md}
