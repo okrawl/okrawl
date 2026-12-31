@@ -26,7 +26,7 @@ t.me telegram.me telegram.org discord.com discord.gg discordapp.com wa.me whatsa
 apps.apple.com play.google.com chrome.google.com chromewebstore.google.com addons.mozilla.org
 etherscan.io basescan.org arbiscan.io bscscan.com polygonscan.com optimistic.etherscan.io lineascan.build
 scrollscan.com blastscan.io ftmscan.com snowtrace.io solscan.io layerzeroscan.com blockchair.com mempool.space
-chatgpt.com chat.openai.com claude.ai perplexity.ai grok.com copilot.microsoft.com gemini.google.com chat.deepseek.com
+chatgpt.com chat.openai.com perplexity.ai grok.com copilot.microsoft.com gemini.google.com chat.deepseek.com
 poe.com chat.mistral.ai meta.ai
 """.split())
 # AI chat prefill and site search links ("ask ChatGPT about this page", google.com/search?q=, dune.com/search?q=):

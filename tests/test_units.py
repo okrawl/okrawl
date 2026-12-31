@@ -29,7 +29,7 @@ def test_share_links_and_social_sites_are_skipped():
               "https://x.com/okrawl", "https://mobile.twitter.com/a", "https://m.youtube.com/watch?v=1",
               "https://t.me/okrawl", "https://discord.gg/abc", "https://apps.apple.com/app/id1",
               "https://etherscan.io/address/0x0", "https://hoodi.etherscan.io/tx/0x1",
-              "https://chatgpt.com/?q=Summarize+https://a.com", "https://claude.ai/new?q=explain",
+              "https://chatgpt.com/?q=Summarize+https://a.com", "https://chat.example.ai/new?q=explain",
               "https://www.perplexity.ai/search?q=okb", "https://www.perplexity.ai/search/new?q=a",
               "https://chat.openai.com/?prompt=hi", "https://grok.com/?q=a", "https://gemini.google.com/app",
               "https://www.google.com/search?q=okrawl", "https://dune.com/search?tab=dashboards&q=tags%3ADEX",
