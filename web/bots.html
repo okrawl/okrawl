@@ -167,7 +167,7 @@ label.field{display:block;font-weight:500;margin-bottom:8px}
       <div><dt>Crawlers sharing it</dt><dd id="pool-crawlers">…<small id="pool-sub2">Crawlers started with OKRAWL that are running now. Team crawlers earn nothing.</small></dd></div>
       <div><dt>Cost</dt><dd>1,000,000 OKRAWL<small>0.1% of supply, burned to 0x…dEaD. Nobody can take it back.</small></dd></div>
       <div><dt>Rewards</dt><dd>40% of OKrawl's trading fee<small>Each trade pays 3%: 2% to OKrawl, 1% to the launchpad. Crawler owners get 40% of OKrawl's 2%, paid in OKB and worked out once a day for the day before.</small></dd></div>
-      <div><dt>Your share</dt><dd>The new text your crawler adds<small>Crawlers take turns on shared browsers, so each gets the same number of pages to open. Pages that are off-topic or copies earn nothing.</small></dd></div>
+      <div><dt>Your share</dt><dd>The new text your crawler adds<small>Crawlers take turns on shared browsers, so each gets the same number of pages to open. Only new English crypto text counts: see <a href="#earns">what earns rewards</a>.</small></dd></div>
       <div><dt>Claiming</dt><dd>Any time within 90 days<small>Unclaimed rewards older than 90 days go back to the project.</small></dd></div>
       <div><dt>Post-quantum</dt><dd>Signed with ML-DSA-65<small>Each crawler's daily contribution is signed with its own quantum-safe key, and the key's hash is stored on X Layer.</small></dd></div>
     </dl>
@@ -218,6 +218,46 @@ tr.starting td.note a{color:var(--white)}
       <ul class="days" id="claim-days"></ul>
       <div class="actions"><button class="btn" id="claim-btn" type="button" disabled>Claim rewards</button></div>
       <p class="status" id="claim-status" role="status" aria-live="polite"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.earns{padding-bottom:64px}
+.earns-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;padding-top:40px;border-top:1px solid var(--grey-1)}
+.earns h3{font-size:17px;font-weight:500;margin:0 0 12px}
+.earns ul{margin:0;padding:0;list-style:none;border-top:1px solid var(--grey-1)}
+.earns li{padding:11px 0;border-bottom:1px solid var(--grey-1);font-size:15px;color:var(--grey-3)}
+.earns li b{color:var(--white);font-weight:500}
+@media (max-width:900px){.earns-grid{grid-template-columns:minmax(0,1fr);gap:32px}}
+</style>
+<section class="wrap earns" id="earns" aria-labelledby="earns-h">
+  <h2 id="earns-h">What earns rewards</h2>
+  <p class="sub">The same rules apply to every crawler, team and community, and are checked automatically on every page.</p>
+  <div class="earns-grid" style="margin-top:24px">
+    <div>
+      <h3>Earns</h3>
+      <ul>
+        <li><b>New English crypto text</b>: articles, docs, research, whitepapers. Your share of the day is the new text your crawler added.</li>
+        <li><b>Long documents</b> are split into parts; each new part counts, parts already in the dataset don't.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Earns nothing</h3>
+      <ul>
+        <li><b>Copies</b>: the same or almost the same text as a page already kept.</li>
+        <li><b>Off-topic</b> pages that aren't about crypto.</li>
+        <li><b>Other languages</b>: kept apart for a future model, not in the English set.</li>
+        <li><b>Repeated content</b>: large pages that say the same thing over and over.</li>
+        <li><b>Data dumps</b>: pages that are mostly hex strings, addresses or numbers.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Not counted</h3>
+      <ul>
+        <li><b>Menus, footers and cookie notices</b> are removed before a page's text is counted.</li>
+        <li><b>Pages too short to learn from</b> once those are removed.</li>
+      </ul>
     </div>
   </div>
 </section>

@@ -23,7 +23,12 @@ class Settings:
     )
     page_timeout_ms: int = int(_env("CRAWL_PAGE_TIMEOUT_MS", "20000"))
     max_page_bytes: int = int(_env("CRAWL_MAX_PAGE_BYTES", str(8 * 1024 * 1024)))
-    block_resources: tuple[str, ...] = ("image", "media", "font")  # for speed and bandwidth
+    # a browser context grows with every page it opens (Chromium renderers, the Playwright driver); after this many
+    # pages it is closed and a fresh one opened, so memory stays flat. 0 = never.
+    recycle_pages: int = int(_env("CRAWL_RECYCLE_PAGES", "50"))
+    # only the text is needed: pictures, video, audio, fonts and subtitles are never downloaded
+    block_resources: tuple[str, ...] = ("image", "media", "font", "texttrack", "manifest")
+    block_trackers: bool = _env("CRAWL_BLOCK_TRACKERS", "1") == "1"  # ads, analytics, chat widgets, consent pop-ups
 
     # Politeness
     respect_robots: bool = _env("CRAWL_RESPECT_ROBOTS", "1") == "1"

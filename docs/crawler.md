@@ -7,7 +7,8 @@ trained from scratch. Each dataset version is fingerprinted by a Merkle root, an
 
 ```
 seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extraction (HTML + PDF)
-   → thin-page filter → crypto relevance filter → exact copies (SHA-256) → near copies (MinHash)
+   → menus/footers removed → thin-page filter → crypto relevance filter → junk filter → language
+   → large pages: repetition check, split into parts → exact copies (SHA-256) → near copies (MinHash)
    → SQLite → training shards (.jsonl.gz) + manifest (Merkle root, contributor list)
 ```
 
@@ -17,8 +18,29 @@ seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extracti
   LLM judge (any OpenAI-compatible API), which keeps API costs low.
 - **No branching from off-topic pages:** crawlers do not drift away from crypto and waste requests.
 - **Deduplication:** identical or very similar texts are kept once, so the model does not memorise repeats.
+- **Quality rules** (`crawler/quality.py`), applied to every page before its text is counted:
+  - *Menus, footers and cookie notices* are removed: a line seen on 5 or more earlier pages of the same site goes when
+    it sits in a block of 3+ such lines or is a long sentence (disclaimers). Single headings and lines of code, tables
+    or numbers stay. Line counts per site are kept in the `site_lines` table.
+  - *Data dumps:* a page where more than half of the characters are hex strings, addresses or numbers is dropped
+    (`junk`).
+  - *Other languages:* a page that is mostly non-Latin script, or where another language's common words outnumber
+    the English ones, is stored in `other_language_documents` (`non_english`): not in the English training set and
+    not counted for rewards.
+  - *Large pages* (over 200,000 tokens): rejected when fewer than half of their 8-word sequences are unique
+    (`repetitive`, e.g. a legal archive of the same terms); otherwise split into parts of about 8,000 tokens stored
+    as `<url>#part-<n>`. A part whose 8-word sequences are at least half on the same site already (an `llms-full.txt`
+    of docs that were crawled page by page) is a copy; the other parts go through the usual copy checks.
+  - `python -m crawler reclean <YYYY-MM-DD> [--apply]` applies the same rules to a day's earlier pages, as long as
+    the day has no reward file (days posted on chain are never changed; their dataset root is on chain). Pages it
+    removes move to `rejected_documents` with the reason; a public record without text goes to
+    `<data-dir>/rejected/<day>-quality.json`.
 - **Politeness:** respects `robots.txt`, sends one crawler to a site at a time and waits between requests. This is
-  both ethical and necessary to avoid being blocked.
+  both ethical and necessary to avoid being blocked. A site that answers 429 or 503 is paused (its `Retry-After`, or
+  1 minute doubling up to an hour) and the page is tried again later, at most 3 times.
+- **Light pages:** images, video, audio, fonts and subtitles are never downloaded, and requests to known ad,
+  analytics, chat-widget and cookie-pop-up hosts are not sent (`CRAWL_BLOCK_TRACKERS=0` turns that off). Each
+  browser context is replaced every `CRAWL_RECYCLE_PAGES` pages (50) so memory stays flat.
 - **Contribution record:** every document carries the crawler that found it. The manifest lists documents and
   tokens per crawler; rewards are based on this.
 
@@ -105,7 +127,9 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
 | `CRAWL_MAX_PER_DOMAIN` | `500` | Page limit per site |
 | `CRAWL_MAX_DEPTH` | `4` | Link depth |
 | `CRAWL_RELEVANCE_THRESHOLD` | `0.35` | Pages scoring below this are off-topic |
-| `CRAWL_MIN_WORDS` | `80` | Shorter pages are dropped |
+| `CRAWL_MIN_WORDS` | `80` | Shorter pages are dropped (counted after menus and footers are removed) |
+| `CRAWL_RECYCLE_PAGES` | `50` | Replace each browser context after this many pages (0 = never) |
+| `CRAWL_BLOCK_TRACKERS` | `1` | Do not load ad, analytics, chat-widget and cookie-pop-up hosts |
 | `CRAWL_LLM_BASE_URL` | — | e.g. `https://api.deepseek.com` |
 | `CRAWL_LLM_API_KEY` | — | Key for the LLM judge (keep it in the environment only) |
 | `CRAWL_LLM_MODEL` | `deepseek-chat` | |

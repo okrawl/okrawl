@@ -59,6 +59,36 @@ CREATE INDEX IF NOT EXISTS ix_docs_crawler ON documents(crawler_id);
 CREATE INDEX IF NOT EXISTS ix_docs_totals ON documents(crawler_id, domain, est_tokens);
 CREATE INDEX IF NOT EXISTS ix_docs_shard ON documents(shard);
 
+-- pages taken out of the dataset after they were kept (by hand or by a rule applied to a day's earlier pages)
+CREATE TABLE IF NOT EXISTS rejected_documents (
+    id INT, url TEXT, domain TEXT, title TEXT, kind TEXT, text TEXT, words INT, est_tokens INT, relevance REAL,
+    judge TEXT, sha256 TEXT, minhash, crawler_id TEXT, fetched_at REAL, shard TEXT, reason TEXT, rejected_at REAL
+);
+
+-- crypto pages in other languages: kept apart from the English training set and not counted for rewards
+CREATE TABLE IF NOT EXISTS other_language_documents (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    url         TEXT UNIQUE NOT NULL,
+    domain      TEXT NOT NULL,
+    title       TEXT,
+    kind        TEXT NOT NULL,
+    text        TEXT NOT NULL,
+    words       INTEGER NOT NULL,
+    est_tokens  INTEGER NOT NULL,
+    relevance   REAL NOT NULL,
+    sha256      TEXT UNIQUE NOT NULL,
+    crawler_id  TEXT NOT NULL,
+    fetched_at  REAL NOT NULL
+);
+
+-- on how many stored pages of a site each short line appeared (menus, footers): see quality.strip_boilerplate
+CREATE TABLE IF NOT EXISTS site_lines (
+    domain      TEXT NOT NULL,
+    k           INTEGER NOT NULL,
+    pages       INTEGER NOT NULL,
+    PRIMARY KEY (domain, k)
+) WITHOUT ROWID;
+
 CREATE TABLE IF NOT EXISTS lsh_buckets (
     band        INTEGER NOT NULL,
     bucket      TEXT NOT NULL,
@@ -191,6 +221,33 @@ class Store:
                      (key, value))
 
     # ---- kuyruk ----
+    # ---- quality rules ----
+    def line_counts(self, domain: str, keys: list[int]) -> dict[int, int]:
+        out: dict[int, int] = {}
+        with self._lock:
+            for i in range(0, len(keys), 500):
+                chunk = keys[i:i + 500]
+                q = ",".join("?" * len(chunk))
+                out.update((r[0], r[1]) for r in self._conn.execute(
+                    f"SELECT k, pages FROM site_lines WHERE domain=? AND k IN ({q})", (domain, *chunk)))
+        return out
+
+    def add_lines(self, domain: str, keys: list[int]) -> None:
+        with self._lock:
+            self._conn.execute("BEGIN")
+            try:
+                self._conn.executemany(
+                    "INSERT INTO site_lines(domain, k, pages) VALUES (?,?,1) "
+                    "ON CONFLICT(domain, k) DO UPDATE SET pages=pages+1", [(domain, k) for k in keys])
+                self._conn.execute("COMMIT")
+            except BaseException:
+                self._conn.execute("ROLLBACK")
+                raise
+
+    def site_texts(self, domain: str, limit: int = 3000) -> list[str]:
+        return [r[0] for r in self.query("SELECT text FROM documents WHERE domain=? ORDER BY id DESC LIMIT ?",
+                                         (domain, limit))]
+
     def enqueue(self, url: str, domain: str, depth: int, priority: float, source: str | None) -> bool:
         cur = self.execute(
             "INSERT OR IGNORE INTO frontier(url, domain, depth, priority, source, added_at) VALUES (?,?,?,?,?,?)",
@@ -231,7 +288,7 @@ class Store:
     def queued_count(self) -> int:
         return self.query("SELECT COUNT(*) c FROM frontier WHERE state='queued'")[0]["c"]
 
-    # ---- olaylar ----
+    # ---- events ----
     def log_event(self, crawler_id: str, url: str, outcome: str, relevance: float | None = None,
                   est_tokens: int | None = None, detail: str | None = None, title: str | None = None,
                   excerpt: str | None = None, terms: list[str] | None = None) -> None:

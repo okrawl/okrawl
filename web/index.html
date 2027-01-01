@@ -523,11 +523,12 @@ footer .soon{color:var(--grey-2)}
   };
   const OUTCOME = {
     kept: "Kept", offtopic: "Off-topic", duplicate: "Copy", near_duplicate: "Near copy",
-    thin: "Too short", error: "Failed", robots: "Blocked by site",
+    thin: "Too short", junk: "Data dump", repetitive: "Repeated", non_english: "Not English",
+    error: "Failed", robots: "Blocked by site",
   };
   const SPLIT = [
     ["kept", "Kept", "#ffffff"], ["offtopic", "Off-topic", "#8e8e8e"],
-    ["dup", "Copies", "#5a5a5a"], ["other", "Too short, failed or blocked", "#2e2e2e"],
+    ["dup", "Copies", "#5a5a5a"], ["other", "Too short, data, other language, failed or blocked", "#2e2e2e"],
   ];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   // a community crawler's owner, linked to its page on OKX's X Layer explorer
@@ -1175,6 +1176,9 @@ footer .soon{color:var(--grey-2)}
     duplicate: ["Already kept", () => "Same text is in the dataset"],
     near_duplicate: ["Near copy", () => "Almost the same as a kept page"],
     thin: ["Too short", () => "Not enough text to learn from"],
+    junk: ["Data dump", () => "Mostly hex, addresses or numbers"],
+    repetitive: ["Repeated", () => "The same text over and over"],
+    non_english: ["Not English", () => "Kept apart, not in the English set"],
     robots: ["Blocked", () => "The site asked crawlers to stay out"],
     error: ["Couldn't load", () => "The page didn't open"],
   };
@@ -1368,7 +1372,7 @@ footer .soon{color:var(--grey-2)}
 
     const o = s.outcomes || {}; const total = Object.values(o).reduce((a, b) => a + b, 0) || 1;
     const parts = { kept: o.kept || 0, offtopic: o.offtopic || 0, dup: (o.duplicate || 0) + (o.near_duplicate || 0),
-                    other: (o.thin || 0) + (o.error || 0) + (o.robots || 0) };
+                    other: (o.thin || 0) + (o.junk || 0) + (o.repetitive || 0) + (o.non_english || 0) + (o.error || 0) + (o.robots || 0) };
     const bar = $("split-bar"); bar.replaceChildren(); const legend = $("split-legend"); legend.replaceChildren();
     for (const [k, label, color] of SPLIT) {
       const sp = el("span"); sp.style.width = (100 * parts[k] / total) + "%"; sp.style.background = color; bar.appendChild(sp);

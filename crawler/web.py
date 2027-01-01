@@ -27,7 +27,8 @@ MODEL_LADDER = [
     {"name": "OKrawl-4", "params": "1B", "tokens_needed": 10_000_000_000},
 ]
 
-PUBLIC_OUTCOMES = ("kept", "offtopic", "duplicate", "near_duplicate", "thin", "error", "robots")
+PUBLIC_OUTCOMES = ("kept", "offtopic", "duplicate", "near_duplicate", "thin", "junk", "repetitive", "non_english",
+                   "error", "robots")
 
 
 def _short_owner(addr: str | None) -> str | None:

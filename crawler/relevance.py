@@ -61,7 +61,7 @@ def lexicon_score(text: str, title: str = "") -> Verdict:
         hits[t] = hits.get(t, 0) + 1
     if not hits:
         return Verdict(0.0, "lexicon", "no terms")
-    weight = sum(LEXICON[t] * (1 + math.log(c)) for t, c in hits.items())  # tekrar eden terimlere azalan getiri
+    weight = sum(LEXICON[t] * (1 + math.log(c)) for t, c in hits.items())  # diminishing returns for repeated terms
     distinct = sum(1 for t in hits if LEXICON[t] >= 2)
     density = weight / (words / 100)  # weighted density per 100 words
     # Sigmoid: density ~4 and 3+ distinct strong terms → high confidence

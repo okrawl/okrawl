@@ -1,4 +1,5 @@
-# Data and training outputs (never committed)
+# Data, backups and training outputs (never committed)
+backups/
 data/
 runs/
 

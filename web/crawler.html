@@ -274,7 +274,8 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
   const ago = (ts) => { const s = Date.now() / 1000 - ts; return s < 60 ? "just now" : span(s) + " ago"; };
   const OUTCOMES = [
     ["kept", "Kept"], ["offtopic", "Off-topic"], ["duplicate", "Copy"], ["near_duplicate", "Near copy"],
-    ["thin", "Too short"], ["error", "Failed"], ["robots", "Blocked by site"],
+    ["thin", "Too short"], ["junk", "Data dump"], ["repetitive", "Repeated"], ["non_english", "Not English"],
+    ["error", "Failed"], ["robots", "Blocked by site"],
   ];
   const API = (document.querySelector('meta[name="okrawl-api"]')?.content || "").replace(/\/+$/, "");
   const id = new URLSearchParams(location.search).get("id") || "";

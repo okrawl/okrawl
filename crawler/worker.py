@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import email.utils
 import logging
 import time
 import uuid
@@ -32,14 +33,47 @@ def make_excerpt(title: str, text: str) -> tuple[str, str]:
     return t, body
 
 
+def _retry_after_s(value: str | None) -> float | None:
+    """Retry-After in seconds: either a number of seconds or an HTTP date. None when missing or unreadable."""
+    if not value or not value.strip():
+        return None
+    try:
+        return float(value)
+    except ValueError:
+        pass
+    try:
+        return email.utils.parsedate_to_datetime(value).timestamp() - time.time()
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
 class DomainScheduler:
     """One crawler per domain at a time, with a delay between requests."""
+
+    BACKOFF_FIRST_S = 60.0   # first pause after a site answers "too many requests"; doubles each time
+    BACKOFF_MAX_S = 3600.0
 
     def __init__(self, delay_s: float):
         self.delay = delay_s
         self.busy: set[str] = set()
         self.next_ok: dict[str, float] = {}
+        self.strikes: dict[str, int] = {}
         self.lock = asyncio.Lock()
+
+    def back_off(self, domain: str, retry_after: str | None = None) -> float:
+        """The site said "too many requests" (429) or "unavailable" (503): no crawler opens it again until the pause
+        is over, so it does not hold a browser. The pause is the site's Retry-After when given, otherwise 1 minute,
+        doubling each time up to an hour; a page that loads resets it."""
+        n = self.strikes[domain] = self.strikes.get(domain, 0) + 1
+        pause = min(self.BACKOFF_MAX_S, self.BACKOFF_FIRST_S * 2 ** (n - 1))
+        asked = _retry_after_s(retry_after)
+        if asked is not None:
+            pause = max(self.delay, min(self.BACKOFF_MAX_S, asked))
+        self.next_ok[domain] = max(self.next_ok.get(domain, 0), time.time() + pause)
+        return pause
+
+    def ok(self, domain: str) -> None:
+        self.strikes.pop(domain, None)
 
     async def acquire(self, domain: str, extra_delay: float | None = None) -> None:
         wait = max(0.0, self.next_ok.get(domain, 0) - time.time())
@@ -137,10 +171,17 @@ class Crawler:
             self.store.finish(url, "failed")
             self.store.log_event(self.id, url, "error", detail=f"fetch: {str(e)[:160]}")
             return
+        if res.status in (429, 503):
+            pause = self.sched.back_off(domain, res.retry_after)
+            # try the page again after the pause, at most 3 times in all
+            self.store.finish(url, "queued" if row["attempts"] < 2 else "failed")
+            self.store.log_event(self.id, url, "error", detail=f"http {res.status}, site paused {int(pause)} s")
+            return
         if res.status >= 400:
             self.store.finish(url, "failed")
             self.store.log_event(self.id, url, "error", detail=f"http {res.status}")
             return
+        self.sched.ok(domain)
 
         out = await self.pipe.process(res, self.id)
         self.store.finish(url, "done")
@@ -237,7 +278,7 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
     try:
         for i in range(n_workers if specs else 0):
             cid, name, _ = specs[i % len(specs)]
-            fetcher = Fetcher(await pool.new_context(), settings)
+            fetcher = Fetcher(await pool.new_context(), settings, pool.new_context)
             crawlers.append(Crawler(cid, name, store, pipe, fetcher, robots, sched, settings, allowed, rota))
         tasks = [asyncio.create_task(c.run(stop, max_pages_each)) for c in crawlers]
         if duration_s:

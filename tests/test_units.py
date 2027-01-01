@@ -246,3 +246,191 @@ def test_activity_totals_names_and_grouped_signature_checks(tmp_path):
     assert a["items"][1]["count"] == 2 and a["items"][1]["day"] == "2026-12-31"
     Store(tmp_path / "empty.sqlite").close()  # nothing synced yet: the site keeps the section hidden
     assert ReadOnlyDB(tmp_path / "empty.sqlite", distributor=dist).activity()["synced"] is False
+
+
+def test_fetcher_replaces_its_browser_context_every_n_pages():
+    import asyncio
+    from dataclasses import replace
+
+    from crawler.config import Settings
+    from crawler.fetcher import Fetcher
+
+    class Ctx:
+        made = 0
+
+        def __init__(self):
+            Ctx.made += 1
+            self.closed = False
+
+        async def close(self):
+            self.closed = True
+
+    async def new_ctx():
+        return Ctx()
+
+    async def run():
+        first = Ctx()
+        f = Fetcher(first, replace(Settings(), recycle_pages=3), new_ctx)
+        seen = []
+        for _ in range(7):
+            await f._recycle_if_due()
+            f._used += 1
+            seen.append(f.ctx)
+        return first, seen
+
+    first, seen = asyncio.run(run())
+    # pages 1-3 on the first context, 4-6 on a second, 7 on a third; replaced contexts are closed
+    assert seen[0] is first and seen[2] is first and seen[3] is not first
+    assert seen[3] is seen[5] and seen[6] is not seen[5]
+    assert first.closed and seen[3].closed and not seen[6].closed
+    assert Ctx.made == 3
+
+
+# ---- quality rules ----
+
+def _q():
+    from crawler import quality
+    return quality
+
+
+def test_junk_share_flags_address_and_hex_dumps_only():
+    Q = _q()
+    dump = " ".join(f"0x{i:040x} {i * 1000} 0x{i:064x}" for i in range(50))
+    prose = "Rollups post their data to Ethereum, so anyone can rebuild the state and challenge a wrong result. " * 20
+    assert Q.junk_share(dump) > Q.JUNK_MAX_SHARE
+    assert Q.junk_share(prose) < 0.05
+    assert Q.junk_share(prose + " contract 0x" + "ab" * 20) < 0.05
+
+
+def test_language_rule_keeps_english_code_and_data_pages():
+    Q = _q()
+    en = "The bridge locks the tokens on the source chain and mints them on the other side, which is why it " * 10
+    fr = "La blockchain est une technologie de stockage et de transmission des informations, qui est sans " * 10
+    ru = "Блокчейн — это выстраиваемая по определённым правилам непрерывная цепочка блоков " * 10
+    api = '{"jsonrpc": "2.0", "method": "eth_getBalance", "params": ["0xabc", "latest"], "id": 1}\n' * 10
+    assert Q.is_english(en) and Q.is_english(api)
+    assert not Q.is_english(fr) and not Q.is_english(ru)
+
+
+def test_boilerplate_blocks_and_disclaimers_go_headings_and_code_stay():
+    Q = _q()
+    page = ("Home\nDocs\nBlog\n\nPricing\n# Intro\nReal content about rollups.\nSummary\n}\n|---|---|\n"
+            "-X POST \\\nNot financial advice. Digital assets are volatile and not insured by anyone.\n"
+            "We use cookies to improve your experience.")
+    seen = {Q.line_key(x): 9 for x in ["Home", "Docs", "Blog", "Pricing", "Summary", "}", "|---|---|", "-X POST \\",
+                                          "Not financial advice. Digital assets are volatile and not insured by anyone."]}
+    text, keys = Q.strip_boilerplate(page, lambda ks: {k: seen[k] for k in ks if k in seen})
+    assert text.split("\n") == ["# Intro", "Real content about rollups.", "Summary", "}", "|---|---|", "-X POST \\"]
+    assert Q.line_key("Home") in keys
+
+
+def test_large_page_rules_repetition_and_parts():
+    Q = _q()
+    assert Q.unique_shingle_share("the same legal terms apply to you in full " * 3000) < Q.REPEAT_MIN_UNIQUE
+    real = "".join(f"Section {i}: validator {i} signs block {i * 7} after checking proof {i * 13}.\n\n" for i in range(20000))
+    assert Q.unique_shingle_share(real) > 0.9
+    parts = Q.split_parts(real)
+    assert len(parts) > 1 and max(len(p) for p in parts) <= Q.PART_TOKENS * 4
+    assert " ".join(parts).split() == real.split()
+    assert Q.overlap_share(parts[0], Q.shingles(parts[0])) == 1.0
+    assert Q.overlap_share(parts[1], Q.shingles(parts[0])) < 0.1
+
+
+def _pipe(tmp_path):
+    from crawler.config import Settings
+    from crawler.pipeline import Pipeline
+    from crawler.relevance import RelevanceFilter
+    from crawler.store import Store
+    from dataclasses import replace
+    st = replace(Settings(), data_dir=tmp_path)
+    store = Store(st.db_path)
+    return store, Pipeline(store, st, RelevanceFilter(None, st.llm_band))
+
+
+def _html(body):
+    from crawler.fetcher import FetchResult
+    return lambda url: FetchResult(url=url, status=200, content_type="text/html",
+                                   html=f"<html><head><title>T</title></head><body><main>{body}</main></body></html>")
+
+
+def test_pipeline_splits_long_real_text_and_rejects_repeated_and_foreign(tmp_path):
+    import asyncio
+    store, pipe = _pipe(tmp_path)
+    crypto = ("Ethereum validators stake ETH, attest to blocks and earn rewards; a rollup posts its transaction data "
+              "to Ethereum and a fraud proof or validity proof secures the bridge. ")
+    import random
+    rnd = random.Random(1)
+    vocab = ("ethereum validator rollup bridge staking token proof block chain wallet ledger consensus slot epoch "
+             "sequencer blob fee gas swap pool liquidity oracle vault yield governance").split()
+    long_real = "".join("<p>" + crypto + " ".join(rnd.choice(vocab) for _ in range(60)) + ".</p>" for _ in range(3000))
+    out = asyncio.run(pipe.process(_html(long_real)("https://spec.example.org/"), "c1"))
+    assert out.outcome == "kept" and "split into" in out.detail
+    urls = [r["url"] for r in store.query("SELECT url FROM documents ORDER BY id")]
+    assert len(urls) > 1 and all(u.startswith("https://spec.example.org/#part-") for u in urls)
+
+    # a legal archive: the same terms in 2,500 versions (the relevance score already falls with repetition, so the
+    # large-page step is called directly)
+    from crawler.extract import Extracted
+    from crawler.relevance import Verdict
+    repeated = "\n\n".join(f"Version {i}. " + crypto * 4 for i in range(2500))
+    out = asyncio.run(pipe._large(_html("")("https://legal.example.org/"),
+                                  Extracted("T", repeated, [], "html"), "legal.example.org", Verdict(0.9, "lexicon"),
+                                  "c1", len(repeated) // 4, []))
+    assert out.outcome == "repetitive"
+
+    fr = ("<p>La blockchain Ethereum est une plateforme qui permet de créer des contrats intelligents et des jetons; "
+          "les validateurs sont payés en ETH pour le staking et la preuve de participation.</p>") * 20
+    out = asyncio.run(pipe.process(_html(fr)("https://fr.example.org/eth"), "c1"))
+    assert out.outcome == "non_english"
+    assert store.query("SELECT COUNT(*) n FROM other_language_documents")[0]["n"] == 1
+    assert not store.query("SELECT 1 FROM documents WHERE url='https://fr.example.org/eth'")
+
+
+def test_back_off_uses_retry_after_and_doubles():
+    import time
+    from crawler.worker import DomainScheduler, _retry_after_s
+    s = DomainScheduler(2.0)
+    assert s.back_off("a.com") == 60 and s.back_off("a.com") == 120
+    s.ok("a.com")
+    assert s.back_off("a.com") == 60
+    assert s.back_off("b.com", "30") == 30 and "b.com" in s.blocked_domains()
+    assert s.back_off("c.com", "999999") == DomainScheduler.BACKOFF_MAX_S
+    assert _retry_after_s("nonsense") is None and _retry_after_s("") is None
+    when = time.strftime("%a, %d %b %Y %H:%M:%S GMT", time.gmtime(time.time() + 300))
+    assert 250 < _retry_after_s(when) <= 301
+
+
+def test_tracker_hosts_match_subdomains_only():
+    from crawler.fetcher import is_tracker
+    assert is_tracker("https://www.googletagmanager.com/gtm.js?id=1")
+    assert is_tracker("https://widget.intercom.io/widget/x") and is_tracker("https://cdn.cookielaw.org/a.js")
+    assert not is_tracker("https://docs.uniswap.org/") and not is_tracker("https://notgoogle-analytics.com.evil/")
+    assert not is_tracker("https://segment.com.example.org/")
+
+
+def test_reclean_day_applies_rules_and_refuses_posted_days(tmp_path):
+    import json
+    import time
+    from crawler.reclean import reclean_day
+    store, pipe = _pipe(tmp_path)
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    t = time.time()
+    crypto = "Staking on Ethereum lets validators earn ETH rewards while securing the chain and the rollups on it. "
+    rows = [("https://a.example.org/1", crypto * 20), ("https://a.example.org/2", crypto * 2 + "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef 12345 " * 200),
+            ("https://a.example.org/3", "La blockchain est une technologie pour les validateurs et le staking de ETH. " * 20)]
+    for i, (u, text) in enumerate(rows):
+        store.execute("INSERT INTO documents(url, domain, title, kind, text, words, est_tokens, relevance, judge, sha256, "
+                      "crawler_id, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (u, "a.example.org", "t", "html", text, len(text.split()), len(text) // 4, 0.9, "lexicon",
+                       f"h{i}", "c1", t))
+    res = reclean_day(store, pipe, pipe.s, day, apply=True, data_dir=tmp_path)
+    assert res["summary"]["junk"] == 1 and res["summary"]["non_english"] == 1 and res["summary"]["kept"] == 1
+    assert [r["url"] for r in store.query("SELECT url FROM documents")] == ["https://a.example.org/1"]
+    assert store.query("SELECT reason FROM rejected_documents")[0]["reason"].startswith("mostly hex")
+    assert json.loads((tmp_path / "rejected" / f"{day}-quality.json").read_text())["summary"]["pages"] == 3
+
+    (tmp_path / "rewards").mkdir(exist_ok=True)
+    (tmp_path / "rewards" / f"{int(t) // 86400}.json").write_text("{}")
+    import pytest
+    with pytest.raises(SystemExit):
+        reclean_day(store, pipe, pipe.s, day, apply=True, data_dir=tmp_path)

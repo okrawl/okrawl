@@ -4,6 +4,7 @@
     python -m crawler stats
     python -m crawler export --version v1
     python -m crawler sample --n 3
+    python -m crawler reclean 2027-01-01 [--apply]
 """
 from __future__ import annotations
 
@@ -66,6 +67,9 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--allow-origin", action="append", default=[],
                     help="origin allowed when the site is on another domain, e.g. https://okrawl.fun (repeatable)")
 
+    rc = sub.add_parser("reclean", help="apply the quality rules to a not-yet-posted day's earlier pages")
+    rc.add_argument("day", help="UTC day, YYYY-MM-DD")
+    rc.add_argument("--apply", action="store_true", help="change the database (stop the crawler first)")
     sub.add_parser("stats", help="summary statistics")
     e = sub.add_parser("export", help="split the dataset into shards and write a manifest")
     e.add_argument("--version", required=True)
@@ -103,6 +107,18 @@ def main(argv: list[str] | None = None) -> int:
             pass
     elif a.cmd == "chain":
         return _chain(a, st)
+    elif a.cmd == "reclean":
+        from .pipeline import Pipeline
+        from .reclean import reclean_day
+        from .relevance import RelevanceFilter
+        store = Store(st.db_path)
+        res = reclean_day(store, Pipeline(store, st, RelevanceFilter(None, st.llm_band)), st, a.day, a.apply,
+                          st.data_dir)
+        store.close()
+        print(json.dumps(res["summary"], indent=2))
+        for r in sorted(res["record"], key=lambda r: -r["est_tokens"])[:40]:
+            print(f"  {r['outcome']:12s} {r['est_tokens']:>9,} -> {r['tokens_after']:>9,}  {r['crawler'] or '?':12s} {r['url'][:90]}")
+        print("APPLIED" if a.apply else "report only (add --apply to change the database)")
     elif a.cmd == "stats":
         store = Store(st.db_path)
         print(json.dumps(store.stats(), indent=2, ensure_ascii=False))

@@ -13,7 +13,7 @@ ExecStart=/bin/sh -c 'exec /opt/okrawl/.venv/bin/python -m crawler -v run --seed
 Restart=always
 RestartSec=60
 # keep a Chromium memory leak from locking up the server
-MemoryMax=8G
+MemoryMax=16G
 NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/var/lib/okrawl /home/okrawl
