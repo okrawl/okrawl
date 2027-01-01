@@ -128,9 +128,14 @@ class ReadOnlyDB:
         crawlers = [r for r in self.q("SELECT id, name, owner, chain_id FROM crawlers WHERE chain_id IS NOT NULL")
                     if r["id"] not in hidden]
         by_chain = {r["chain_id"]: {"id": r["id"], "name": r["name"]} for r in crawlers}
-        by_owner: dict[str, list] = {}
-        for r in sorted(crawlers, key=lambda r: r["chain_id"]):
-            by_owner.setdefault((r["owner"] or "").lower(), []).append({"id": r["id"], "name": r["name"]})
+        # who earned in each posted day, from the day's reward file: epoch -> owner -> crawler ids with a reward,
+        # so a claim names only the crawlers that earned that day, not ones the wallet started later
+        earned_in: dict[int, dict[str, list]] = {}
+        for _, data in reward_files(self.rewards_dir, self.registry):
+            per = earned_in.setdefault(data.get("epoch"), {})
+            for c in sorted(data.get("crawlers", []), key=lambda c: c["crawler_id"]):
+                if int(c.get("reward", "0")) > 0:
+                    per.setdefault(str(c.get("owner", "")).lower(), []).append(c["crawler_id"])
         tot = {k: 0 for k in ("deposited", "posted", "claimed", "returned", "withdrawn", "burned")}
         tot.update(days=0, started=0, verified=0)
         items: list[dict] = []
@@ -149,8 +154,9 @@ class ReadOnlyDB:
                 tot["posted"] += int(d["total"]); tot["days"] += 1; it |= {"amount": d["total"], "day": day(d["epoch"])}
             elif k == "claimed":
                 tot["claimed"] += int(d["amount"])
+                ids = earned_in.get(d["epoch"], {}).get(d["account"].lower(), [])
                 it |= {"amount": d["amount"], "day": day(d["epoch"]), "account": d["account"],
-                       "crawlers": by_owner.get(d["account"].lower(), [])}
+                       "crawlers": [by_chain[i] for i in ids if i in by_chain]}
             elif k == "closed":
                 tot["returned"] += int(d["returned"]); it |= {"amount": d["returned"], "day": day(d["epoch"])}
             elif k == "withdrawn":

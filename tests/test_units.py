@@ -216,10 +216,14 @@ def test_activity_totals_names_and_grouped_signature_checks(tmp_path):
     from crawler.web import ReadOnlyDB
     alice, dist, E = "0x" + "a" * 40, "0x" + "d" * 40, 10**18
     st = Store(tmp_path / "crawl.sqlite")
-    for cid, name in (("x1", "one"), ("x2", "two")):
+    for cid, name in (("x1", "one"), ("x2", "two"), ("x3", "later")):  # x3: same wallet, started after the day
         st.upsert_crawler(cid, name, alice)
     st.execute("UPDATE crawlers SET chain_id=CAST(substr(id, 2) AS INTEGER)")
     st.meta_set(f"pool:{dist}", json.dumps({"balance": {"available": str(3 * E), "cap": str(5 * E), "time": 1}}))
+    rw = tmp_path / "rewards"; rw.mkdir()
+    (rw / "20818.json").write_text(json.dumps({"epoch": 20818, "day": "2026-12-31", "total": str(5 * E),
+        "crawlers": [{"crawler_id": 1, "owner": alice.upper().replace("0X", "0x"), "reward": str(E)},
+                     {"crawler_id": 2, "owner": alice, "reward": str(E)}]}))
     rows = [("spawned", {"id": 1, "owner": alice, "name": "one", "burned": str(10**24), "staked": "0"}),
             ("spawned", {"id": 2, "owner": alice, "name": "two", "burned": str(10**24), "staked": "0"}),
             ("deposited", {"from": alice, "amount": str(8 * E)}),
@@ -238,7 +242,7 @@ def test_activity_totals_names_and_grouped_signature_checks(tmp_path):
     assert t["burned"] == str(2 * 10**24) and t["started"] == 2 and t["days"] == 1
     kinds = [it["kind"] for it in a["items"]]
     assert kinds == ["claimed", "verified", "posted", "deposited", "spawned", "spawned"]  # newest first, checks grouped
-    assert [c["name"] for c in a["items"][0]["crawlers"]] == ["one", "two"]
+    assert [c["name"] for c in a["items"][0]["crawlers"]] == ["one", "two"]  # not "later": it earned nothing that day
     assert a["items"][1]["count"] == 2 and a["items"][1]["day"] == "2026-12-31"
     Store(tmp_path / "empty.sqlite").close()  # nothing synced yet: the site keeps the section hidden
     assert ReadOnlyDB(tmp_path / "empty.sqlite", distributor=dist).activity()["synced"] is False
