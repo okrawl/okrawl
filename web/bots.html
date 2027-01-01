@@ -182,6 +182,8 @@ td.num,th.num{text-align:right}
 .dot{width:7px;height:7px;border-radius:50%;background:var(--grey-2);flex:none}
 .dot.on{background:var(--white)}
 .empty{padding:22px 0;color:var(--grey-3);border-bottom:1px solid var(--grey-1)}
+tr.starting td.note{color:var(--grey-3);text-align:left;font-size:14px}
+tr.starting td.note a{color:var(--white)}
 .claim-total{font-size:clamp(48px,5vw,72px);font-weight:700;letter-spacing:-0.035em;line-height:1;margin-top:20px}
 .claim-total small{font-size:24px;color:var(--grey-3);font-weight:500;letter-spacing:0;margin-left:8px}
 .days{margin:22px 0 0;padding:0;list-style:none;border-top:1px solid var(--grey-1)}
@@ -401,7 +403,8 @@ td.num,th.num{text-align:right}
       setStatus("status", "Burning and starting…", txLink(tx.hash));
       const rc = await tx.wait();
       const ev = rc.logs.map((l) => { try { return rRegistry.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "CrawlerSpawned");
-      setStatus("status", `@${name} is crawler #${ev ? ev.args.id : "?"}. It joins the crawler line-up within about five minutes.`, txLink(tx.hash));
+      setStatus("status", `@${name} is crawler #${ev ? ev.args.id : "?"} on chain. The server picks up new crawlers every five minutes, so it starts reading within about five minutes. Until then it shows below as "Starting".`, txLink(tx.hash));
+      addStarting({ id: ev ? String(ev.args.id) : "?", name, tx: tx.hash });
       await refresh();
       $("name").value = ""; $("agree").checked = false; S.nameOk = false; $("name-hint").className = "hint";
       $("name-hint").textContent = "3 to 20 characters: lowercase letters, numbers and single hyphens.";
@@ -410,9 +413,34 @@ td.num,th.num{text-align:right}
   });
 
   /* ---------------- your crawlers ---------------- */
-  function renderMine(list) {
+  // Crawlers this browser started that the server has not picked up yet (it reads the chain every five minutes).
+  // Kept per wallet for an hour, only as a reminder on this screen; the chain and the API stay the source of truth.
+  const startingKey = () => "okrawl-starting:" + (S.account || "").toLowerCase();
+  function readStarting() {
+    try {
+      const all = JSON.parse(localStorage.getItem(startingKey()) || "[]");
+      return Array.isArray(all) ? all.filter((x) => x && typeof x.name === "string" && Date.now() - x.t < 3600e3) : [];
+    } catch { return []; }
+  }
+  function writeStarting(list) { try { localStorage.setItem(startingKey(), JSON.stringify(list)); } catch {} }
+  function addStarting(x) { writeStarting([...readStarting().filter((y) => y.name !== x.name), { ...x, t: Date.now() }]); loadMine(); }
+  let startingTimer = null;
+
+  function renderMine(list, starting = []) {
     const tb = $("my-crawlers"); tb.replaceChildren();
-    if (!list.length) {
+    for (const x of starting) {
+      const tr = document.createElement("tr"); tr.className = "starting";
+      const name = document.createElement("div"); name.className = "cname";
+      const dot = document.createElement("span"); dot.className = "dot"; dot.setAttribute("role", "img"); dot.setAttribute("aria-label", "starting");
+      name.append(dot, document.createTextNode("@" + x.name));
+      const first = document.createElement("td"); first.appendChild(name);
+      const note = document.createElement("td"); note.colSpan = 5; note.className = "note";
+      note.textContent = `Starting: crawler #${x.id} is on chain and joins the line-up within about five minutes. `;
+      const h = txLink(x.tx);
+      if (h) { const a = document.createElement("a"); a.href = h; a.target = "_blank"; a.rel = "noopener"; a.textContent = "Transaction ↗"; note.appendChild(a); }
+      tr.append(first, note); tb.appendChild(tr);
+    }
+    if (!list.length && !starting.length) {
       const tr = document.createElement("tr"); const td = document.createElement("td");
       td.colSpan = 6; td.className = "empty"; td.textContent = "You don't have a crawler yet. Start one above.";
       tr.appendChild(td); tb.appendChild(tr); return;
@@ -434,8 +462,14 @@ td.num,th.num{text-align:right}
   async function loadMine() {
     try {
       const r = await fetch(`${CFG.api}/api/owner/${S.account}`); const j = await r.json();
-      renderMine(j.crawlers || []);
-    } catch { renderMine([]); }
+      const list = j.crawlers || [];
+      const listed = new Set(list.map((c) => c.name));
+      const starting = readStarting().filter((x) => !listed.has(x.name));  // picked up: now a normal row
+      writeStarting(starting);
+      renderMine(list, starting);
+      clearTimeout(startingTimer);
+      if (starting.length) startingTimer = setTimeout(loadMine, 30000);  // look again until the server has it
+    } catch { renderMine([], readStarting()); }
   }
 
   /* ---------------- rewards ---------------- */
