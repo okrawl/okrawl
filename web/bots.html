@@ -97,6 +97,11 @@ label.field{display:block;font-weight:500;margin-bottom:8px}
 .btn:disabled{background:var(--grey-1);border-color:var(--grey-1);color:var(--grey-3);cursor:not-allowed}
 .status{margin-top:16px;font-size:15px;color:var(--grey-4);min-height:24px}
 .status a{color:var(--white)}
+.done{margin-top:18px;padding:18px 20px;border:1px solid var(--white);font-size:15px;line-height:1.5}
+.done b{display:block;font-size:18px;margin-bottom:6px}
+.done p{margin:0 0 12px;color:var(--grey-4)}
+.done a{color:var(--white);margin-right:16px}
+.done button{background:none;border:1px solid var(--grey-2);color:var(--white);font:inherit;padding:6px 14px;cursor:pointer}
 .soon h2{font-size:26px;line-height:1.15}
 .soon p{margin:12px 0 0;color:var(--grey-4);font-size:17px;max-width:52ch}
 .soon .live{display:flex;align-items:flex-start;gap:10px;color:var(--white);font-weight:500;margin:0 0 14px}
@@ -150,6 +155,7 @@ label.field{display:block;font-weight:500;margin-bottom:8px}
           <button class="btn" id="spawn-btn" type="button" disabled>Burn and start crawler</button>
         </div>
         <p class="status" id="status" role="status" aria-live="polite"></p>
+        <div class="done" id="spawn-done" role="status" aria-live="polite" hidden></div>
       </div>
     </div>
 
@@ -280,6 +286,20 @@ tr.starting td.note a{color:var(--white)}
       b.textContent = action.label; b.addEventListener("click", action.run); n.append(b);
     }
   }
+  // Stays until closed: the balance line in #status changes right after a spawn, so the success goes in its own box.
+  function spawnDone(name, id, hash) {
+    const box = $("spawn-done"); box.replaceChildren(); box.hidden = false;
+    const p = document.createElement("p");
+    p.textContent = `It is crawler #${id} on chain. The server picks up new crawlers every five minutes, so it starts reading within about five minutes. Until then it shows as "Starting" under Your crawlers.`;
+    const h = txLink(hash), a = document.createElement("a");
+    if (h) { a.href = h; a.target = "_blank"; a.rel = "noopener"; a.textContent = "View transaction ↗"; }
+    const ok = document.createElement("button"); ok.type = "button"; ok.textContent = "OK";
+    ok.addEventListener("click", () => { box.hidden = true; });
+    box.append(Object.assign(document.createElement("b"), { textContent: `@${name} is starting` }), p);
+    if (h) box.append(a);
+    box.append(ok);
+    box.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
   function errText(e) {
     const m = (e && (e.shortMessage || e.reason || e.info?.error?.message || e.message)) || String(e);
     if (/user rejected|denied|ACTION_REJECTED/i.test(m)) return "You cancelled it in your wallet. Nothing was sent.";
@@ -397,13 +417,15 @@ tr.starting td.note a{color:var(--white)}
 
   $("spawn-btn").addEventListener("click", async () => {
     const name = $("name").value;
+    $("spawn-done").hidden = true;
     S.busy = true; render(); setStatus("status", `Confirm in your wallet: burn ${fmtTok(S.cost)} OKRAWL to start @${name}…`);
     try {
       const tx = await new ethers.Contract(CFG.registry, REG_ABI, await signerOnChain()).spawn(name);
       setStatus("status", "Burning and starting…", txLink(tx.hash));
       const rc = await tx.wait();
       const ev = rc.logs.map((l) => { try { return rRegistry.interface.parseLog(l); } catch { return null; } }).find((x) => x?.name === "CrawlerSpawned");
-      setStatus("status", `@${name} is crawler #${ev ? ev.args.id : "?"} on chain. The server picks up new crawlers every five minutes, so it starts reading within about five minutes. Until then it shows below as "Starting".`, txLink(tx.hash));
+      setStatus("status", "");
+      spawnDone(name, ev ? String(ev.args.id) : "?", tx.hash);
       addStarting({ id: ev ? String(ev.args.id) : "?", name, tx: tx.hash });
       await refresh();
       $("name").value = ""; $("agree").checked = false; S.nameOk = false; $("name-hint").className = "hint";

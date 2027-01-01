@@ -145,6 +145,10 @@ def _chain(a, st: Settings) -> int:
                 chain.sync_claims(store, rpc, dist, a.start_block)
             except Exception as e:
                 print(f"claims not synced: {e}", file=sys.stderr)
+            try:  # every event of our contracts, for the public activity list on the home page
+                chain.sync_activity(store, rpc, [reg, dist, os.environ.get("OKRAWL_VERIFIER")], a.start_block)
+            except Exception as e:
+                print(f"activity not synced: {e}", file=sys.stderr)
     elif a.chain_cmd == "keys":
         rpc, reg, key = _need("XLAYER_RPC", "OKRAWL_REGISTRY", "OKRAWL_OPERATOR_KEY")
         print(json.dumps(chain.register_keys(store, rpc, reg, key), indent=2))

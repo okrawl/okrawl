@@ -78,6 +78,19 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS ix_events_crawler ON events(crawler_id, outcome);
+
+-- every event of OKrawl's own contracts, for the public activity list (from `chain sync`)
+CREATE TABLE IF NOT EXISTS chain_activity (
+    tx          TEXT NOT NULL,
+    log_index   INTEGER NOT NULL,
+    block       INTEGER NOT NULL,
+    time        REAL NOT NULL,
+    contract    TEXT NOT NULL,          -- address, lower case
+    kind        TEXT NOT NULL,          -- spawned | stopped | deposited | posted | claimed | closed | withdrawn | verified
+    data        TEXT NOT NULL,          -- decoded values, JSON
+    PRIMARY KEY (tx, log_index)
+);
+CREATE INDEX IF NOT EXISTS ix_activity_block ON chain_activity(block, log_index);
 """
 
 

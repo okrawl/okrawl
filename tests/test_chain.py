@@ -186,6 +186,13 @@ def test_full_chain_flow(site, tmp_path):  # noqa: F811
         got = claimed[f"{epoch}:{acct.lower()}"]
         assert got["amount"] == c["amount"] and w3.eth.get_transaction_receipt(got["tx"])["status"] == 1
     assert chain.sync_claims(store, RPC, dep["distributor"]) == claimed  # continues, nothing new
+    # 6d) every event of our contracts goes into the public activity list, once
+    contracts = [dep["registry"], dep["distributor"], dep.get("verifier")]
+    assert chain.sync_activity(store, RPC, contracts, start_block) > 0
+    assert chain.sync_activity(store, RPC, contracts) == 0  # safe to repeat
+    kinds = {r["kind"]: r["n"] for r in store.query("SELECT kind, COUNT(*) AS n FROM chain_activity GROUP BY kind")}
+    assert kinds["deposited"] >= 1 and kinds["posted"] == 1 and kinds["claimed"] == len(res["claims"])
+    assert kinds["spawned"] >= 2
 
     # 7) The API serves the owner's proofs
     from crawler.web import claims_for

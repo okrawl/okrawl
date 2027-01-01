@@ -357,6 +357,70 @@ def sync_claims(store: Store, rpc: str, distributor: str, start_block: int = 0, 
     return claims
 
 
+# Every event of OKrawl's contracts that the public activity list shows: topic -> (kind, decoder)
+def _activity_decoders() -> dict:
+    from eth_abi import decode as d
+    addr = lambda t: to_checksum_address(bytes(t)[-20:])
+    num = lambda t: int.from_bytes(bytes(t), "big")
+    return {
+        "0x" + keccak(text="CrawlerSpawned(uint256,address,string,uint256,uint256)").hex(): ("spawned", lambda t, b: dict(
+            zip(("name", "burned", "staked"), d(["string", "uint256", "uint256"], b)), id=num(t[1]), owner=addr(t[2]))),
+        "0x" + keccak(text="CrawlerStopped(uint256,address,uint64)").hex(): ("stopped", lambda t, b: {
+            "id": num(t[1]), "owner": addr(t[2])}),
+        DEPOSITED_TOPIC: ("deposited", lambda t, b: {"from": addr(t[1]), "amount": d(["uint256"], b)[0]}),
+        EPOCH_POSTED_TOPIC: ("posted", lambda t, b: {"epoch": num(t[1]), "total": d(["bytes32", "bytes32", "uint256"], b)[2]}),
+        CLAIMED_TOPIC: ("claimed", lambda t, b: {"epoch": num(t[1]), "account": addr(t[2]), "amount": d(["uint256"], b)[0]}),
+        "0x" + keccak(text="EpochClosed(uint64,uint256,address)").hex(): ("closed", lambda t, b: dict(
+            zip(("returned", "to"), d(["uint256", "address"], b)), epoch=num(t[1]))),
+        "0x" + keccak(text="Withdrawn(address,uint256)").hex(): ("withdrawn", lambda t, b: {
+            "to": addr(t[1]), "amount": d(["uint256"], b)[0]}),
+        "0x" + keccak(text="ContributionVerified(uint64,uint256,uint256,uint256,bytes32,bytes32)").hex(): (
+            "verified", lambda t, b: dict(zip(("tokens", "docs"), d(["uint256", "uint256", "bytes32", "bytes32"], b)[:2]),
+                                          epoch=num(t[1]), id=num(t[2]))),
+    }
+
+
+def sync_activity(store: Store, rpc: str, contracts: list[str], start_block: int = 0, chunk: int = 100) -> int:
+    """Records every event of OKrawl's contracts (crawlers started and stopped, pool deposits, posted reward days,
+    claims, closed days, withdrawals, verified signatures) in `chain_activity`, for the site's public activity list.
+    Only what is on chain anyway: transaction, block, time and the decoded values. Safe to run again; has its own
+    cursor, so the first run reads back from `start_block`. Returns the number of new events."""
+    w3 = _w3(rpc)
+    addrs = [to_checksum_address(a) for a in contracts if a]
+    dec = _activity_decoders()
+    cursor = "activity-sync:" + ",".join(sorted(a.lower() for a in addrs))
+    frm = int(store.meta_get(cursor, str(start_block)))
+    head = w3.eth.block_number
+    times: dict[int, int] = {}
+    new = 0
+    while frm <= head:
+        to = min(frm + chunk - 1, head)
+        for attempt in range(4):  # the public RPC sometimes drops a connection during a long first scan
+            try:
+                logs = w3.eth.get_logs({"address": addrs, "fromBlock": frm, "toBlock": to, "topics": [list(dec)]})
+                break
+            except Exception:  # noqa: BLE001
+                if attempt == 3:
+                    raise
+                time.sleep(2 * (attempt + 1))
+        for lg in logs:
+            topic = "0x" + bytes(lg["topics"][0]).hex()
+            kind, fn = dec[topic]
+            vals = {k: (str(v) if isinstance(v, int) and not isinstance(v, bool) and k not in ("id", "epoch") else v)
+                    for k, v in fn(lg["topics"], bytes(lg["data"])).items()}
+            blk = lg["blockNumber"]
+            if blk not in times:
+                times[blk] = w3.eth.get_block(blk)["timestamp"]
+            cur = store.execute(
+                "INSERT OR IGNORE INTO chain_activity (tx, log_index, block, time, contract, kind, data) "
+                "VALUES (?,?,?,?,?,?,?)", ("0x" + bytes(lg["transactionHash"]).hex(), lg["logIndex"], blk, times[blk],
+                                          lg["address"].lower(), kind, json.dumps(vals)))
+            new += cur.rowcount
+        store.meta_set(cursor, str(to + 1))
+        frm = to + 1
+    return new
+
+
 def _send(w3, fn, key: str) -> str:
     acct = w3.eth.account.from_key(key)
     tx = fn.build_transaction({"from": acct.address, "nonce": w3.eth.get_transaction_count(acct.address),

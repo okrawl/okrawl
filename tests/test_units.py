@@ -206,3 +206,39 @@ def test_crawler_reward_days_link_the_posting_and_the_owners_claim(tmp_path):
         assert days["2026-12-31"]["claim_tx"] == "0x" + "e" * 64
         assert days["2027-01-01"]["claim_tx"] is None                      # posted, not claimed yet
     assert ReadOnlyDB(tmp_path / "crawl.sqlite", registry=reg).crawler("x1")["reward_days"][0]["claim_tx"] is None
+
+
+def test_activity_totals_names_and_grouped_signature_checks(tmp_path):
+    """The public activity list: totals, crawler names for claims (every crawler of the wallet) and one item per day
+    for the signature checks."""
+    import json
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB
+    alice, dist, E = "0x" + "a" * 40, "0x" + "d" * 40, 10**18
+    st = Store(tmp_path / "crawl.sqlite")
+    for cid, name in (("x1", "one"), ("x2", "two")):
+        st.upsert_crawler(cid, name, alice)
+    st.execute("UPDATE crawlers SET chain_id=CAST(substr(id, 2) AS INTEGER)")
+    st.meta_set(f"pool:{dist}", json.dumps({"balance": {"available": str(3 * E), "cap": str(5 * E), "time": 1}}))
+    rows = [("spawned", {"id": 1, "owner": alice, "name": "one", "burned": str(10**24), "staked": "0"}),
+            ("spawned", {"id": 2, "owner": alice, "name": "two", "burned": str(10**24), "staked": "0"}),
+            ("deposited", {"from": alice, "amount": str(8 * E)}),
+            ("posted", {"epoch": 20818, "total": str(5 * E)}),
+            ("verified", {"epoch": 20818, "id": 1, "tokens": "9", "docs": "1"}),
+            ("verified", {"epoch": 20818, "id": 2, "tokens": "9", "docs": "1"}),
+            ("claimed", {"epoch": 20818, "account": alice, "amount": str(2 * E)})]
+    for i, (kind, data) in enumerate(rows):
+        st.execute("INSERT INTO chain_activity VALUES (?,?,?,?,?,?,?)",
+                   (f"0x{i:064x}", 0, 100 + i, 1000 + i, dist, kind, json.dumps(data)))
+    st.close()
+    a = ReadOnlyDB(tmp_path / "crawl.sqlite", distributor=dist).activity()
+    t = a["totals"]
+    assert (t["deposited"], t["posted"], t["claimed"], t["waiting"], t["pool"]) == \
+        (str(8 * E), str(5 * E), str(2 * E), str(3 * E), str(3 * E))
+    assert t["burned"] == str(2 * 10**24) and t["started"] == 2 and t["days"] == 1
+    kinds = [it["kind"] for it in a["items"]]
+    assert kinds == ["claimed", "verified", "posted", "deposited", "spawned", "spawned"]  # newest first, checks grouped
+    assert [c["name"] for c in a["items"][0]["crawlers"]] == ["one", "two"]
+    assert a["items"][1]["count"] == 2 and a["items"][1]["day"] == "2026-12-31"
+    Store(tmp_path / "empty.sqlite").close()  # nothing synced yet: the site keeps the section hidden
+    assert ReadOnlyDB(tmp_path / "empty.sqlite", distributor=dist).activity()["synced"] is False

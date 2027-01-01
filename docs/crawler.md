@@ -71,6 +71,12 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
   (the first run scans from `OKRAWL_START_BLOCK`, 100 blocks per request, a few minutes). `bots.html` uses it for the
   reward timing rows: it reads each transaction back from X Layer before showing it, and hides the rows when the
   chain can't be read. The countdown time and the deposit schedule sentence are meta tags at the top of `bots.html`.
+- `/api/activity` feeds the home page's "Rewards, in the open" section: totals (in the pool now, paid to crawlers,
+  claimed, still waiting to be claimed, OKRAWL burned) and the latest events of OKrawl's three contracts, newest
+  first: crawlers started and stopped, pool deposits, posted reward days, claims, closed days, withdrawals and the
+  day's ML-DSA-65 signature checks (grouped into one line per day). `chain sync` records every event in the
+  `chain_activity` table (own cursor; the first run scans from `OKRAWL_START_BLOCK`). Each line links to its
+  transaction on OKX's explorer; the section stays hidden until the first sync.
 - "Today (est.)": `chain sync` also reads the pool (`available()`, capped by `maxPerEpoch()`), and `/api/stats`
   (`estimate`, and `est_today` per crawler) splits it by the clean tokens each registered crawler added since 00:00 UTC,
   with the same formula as the nightly run. It answers what each crawler would get if the day ended now; it is hidden

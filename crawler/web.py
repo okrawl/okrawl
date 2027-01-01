@@ -112,6 +112,70 @@ class ReadOnlyDB:
             return {}
         return json.loads(r[0]["value"]) if r else {}
 
+    _activity_cache: tuple[float, dict] | None = None
+
+    def activity(self, limit: int = 40) -> dict:
+        """Everything OKrawl's contracts did, from `chain sync` (chain_activity): running totals and the latest events,
+        newest first, with crawler names filled in. A day's signature checks are grouped into one item. Cached 30 s."""
+        now = time.time()
+        if self._activity_cache and now - self._activity_cache[0] < 30:
+            return self._activity_cache[1]
+        try:
+            rows = self.q("SELECT tx, block, time, kind, data FROM chain_activity ORDER BY block, log_index")
+        except sqlite3.OperationalError:  # not synced yet
+            rows = []
+        hidden = set(self.hidden)
+        crawlers = [r for r in self.q("SELECT id, name, owner, chain_id FROM crawlers WHERE chain_id IS NOT NULL")
+                    if r["id"] not in hidden]
+        by_chain = {r["chain_id"]: {"id": r["id"], "name": r["name"]} for r in crawlers}
+        by_owner: dict[str, list] = {}
+        for r in sorted(crawlers, key=lambda r: r["chain_id"]):
+            by_owner.setdefault((r["owner"] or "").lower(), []).append({"id": r["id"], "name": r["name"]})
+        tot = {k: 0 for k in ("deposited", "posted", "claimed", "returned", "withdrawn", "burned")}
+        tot.update(days=0, started=0, verified=0)
+        items: list[dict] = []
+        for r in rows:
+            d, k = json.loads(r["data"]), r["kind"]
+            it = {"kind": k, "tx": r["tx"], "time": r["time"], "block": r["block"]}
+            day = lambda e: time.strftime("%Y-%m-%d", time.gmtime(int(e) * 86400))
+            if k == "spawned":
+                tot["burned"] += int(d["burned"]); tot["started"] += 1
+                it |= {"crawler": by_chain.get(d["id"], {"id": None, "name": d["name"]}), "burned": d["burned"]}
+            elif k == "stopped":
+                it |= {"crawler": by_chain.get(d["id"])}
+            elif k == "deposited":
+                tot["deposited"] += int(d["amount"]); it |= {"amount": d["amount"], "from": d["from"]}
+            elif k == "posted":
+                tot["posted"] += int(d["total"]); tot["days"] += 1; it |= {"amount": d["total"], "day": day(d["epoch"])}
+            elif k == "claimed":
+                tot["claimed"] += int(d["amount"])
+                it |= {"amount": d["amount"], "day": day(d["epoch"]), "account": d["account"],
+                       "crawlers": by_owner.get(d["account"].lower(), [])}
+            elif k == "closed":
+                tot["returned"] += int(d["returned"]); it |= {"amount": d["returned"], "day": day(d["epoch"])}
+            elif k == "withdrawn":
+                tot["withdrawn"] += int(d["amount"]); it |= {"amount": d["amount"], "to": d["to"]}
+            elif k == "verified":
+                tot["verified"] += 1
+                prev = items[-1] if items else None
+                if prev and prev["kind"] == "verified" and prev["day"] == day(d["epoch"]):
+                    prev["crawlers"].append(by_chain.get(d["id"])); prev["count"] += 1; prev["tx"] = r["tx"]
+                    prev["time"] = r["time"]; continue
+                it |= {"day": day(d["epoch"]), "crawlers": [by_chain.get(d["id"])], "count": 1}
+            else:
+                continue
+            items.append(it)
+        bal = self.pool_events().get("balance") or {}
+        out = {
+            "totals": {k: (str(v) if k not in ("days", "started", "verified") else v) for k, v in tot.items()}
+            | {"waiting": str(tot["posted"] - tot["claimed"] - tot["returned"]),  # posted, not claimed yet
+               "pool": bal.get("available"), "pool_as_of": bal.get("time")},
+            "items": list(reversed(items))[:max(1, min(limit, 200))],
+            "synced": bool(rows),
+        }
+        self._activity_cache = (now, out)
+        return out
+
     _stats_cache: tuple[float, dict] | None = None
     _rewards_cache: tuple[float, dict] | None = None
 
@@ -398,6 +462,8 @@ def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] =
             try:
                 if u.path == "/api/stats":
                     return self._json(db.stats())
+                if u.path == "/api/activity":
+                    return self._json(db.activity())
                 if u.path == "/api/pool":
                     return self._json({"distributor": db.distributor, **db.pool_events()})
                 if u.path == "/api/events":

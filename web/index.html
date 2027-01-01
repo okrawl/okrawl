@@ -7,6 +7,7 @@
 <meta name="description" content="Crawled in public. Signed quantum-safe. Trained from scratch. Watch OKrawl's crawlers read the crypto web live on X Layer.">
 <!-- Empty = the API is on the same domain as the page (okrawl.fun/api). Set a full URL only if the API lives elsewhere. -->
 <meta name="okrawl-api" content="">
+<meta name="okrawl-treasury" content="0x3b0c71040dE59f8FAde4595ffa4897AE918AaAd1">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon-180.png">
 <style>
@@ -259,6 +260,28 @@ a.owner:hover{color:var(--white)}
 tr.team td{color:var(--grey-4)}
 tr.team td .cname a{color:var(--white)}
 
+/* rewards on chain: totals and every transaction */
+.onchain{padding:48px 0 8px;margin-top:40px;border-top:1px solid var(--grey-1)}
+.oc-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin:28px 0 0}
+.oc-stats div{border-top:1px solid var(--grey-2);padding-top:16px}
+.oc-stats dt{color:var(--grey-3);font-size:14px}
+.oc-stats dd{margin:6px 0 0;font-size:clamp(32px,3.4vw,48px);font-weight:700;letter-spacing:-0.03em;line-height:1.05}
+.oc-stats dd small{font-size:16px;font-weight:500;color:var(--grey-3);letter-spacing:0;margin-left:6px}
+.oc-stats p{margin:8px 0 0;font-size:13px;color:var(--grey-3)}
+.oc-stats .lead dd{font-size:clamp(40px,4.4vw,64px)}
+.activity{margin-top:32px;border-top:1px solid var(--grey-2)}
+.act{display:grid;grid-template-columns:130px minmax(0,1fr) auto 28px;gap:16px;align-items:baseline;padding:13px 0;border-bottom:1px solid var(--grey-1);font-size:15px}
+.act .t{color:var(--grey-3);font-size:14px}
+.act .w a{color:var(--white);text-decoration-color:var(--grey-2)}
+.act .w small{color:var(--grey-3);margin-left:6px}
+.act .n{text-align:right;font-weight:500;white-space:nowrap}
+.act .n.in{color:var(--white)}
+.act .n.mut{color:var(--grey-4);font-weight:400}
+.act a.x{color:var(--grey-3);text-decoration:none;text-align:right}
+.act a.x:hover{color:var(--white)}
+.act-more{margin-top:14px}
+.act-more button{background:none;border:1px solid var(--grey-2);color:var(--white);font:inherit;font-size:14px;padding:8px 16px;border-radius:999px;cursor:pointer}
+
 /* how it works */
 .how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:40px;padding:56px 0;margin-top:40px;border-top:1px solid var(--grey-1)}
 .how h3{font-size:20px}
@@ -271,6 +294,7 @@ footer .soon{color:var(--grey-2)}
   .main{grid-template-columns:minmax(0,1fr)}
   .feed{flex:none;height:520px}
   .how{grid-template-columns:minmax(0,1fr);gap:24px}
+  .oc-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:620px){
   .map-hero{height:900px}
@@ -287,6 +311,9 @@ footer .soon{color:var(--grey-2)}
   .row{grid-template-columns:58px 84px minmax(0,1fr)}
   .row .u{grid-column:1 / -1}
   .feed{flex:none;height:440px;min-height:0}
+  .act{grid-template-columns:minmax(0,1fr) auto 24px;gap:6px 12px}
+  .act .t{grid-column:1 / -1}
+  .oc-stats{gap:18px}
 }
 @media (prefers-reduced-motion:reduce){
   .row.fresh{animation:none}
@@ -433,6 +460,19 @@ footer .soon{color:var(--grey-2)}
         <tbody id="board"></tbody>
       </table>
     </div>
+  </section>
+
+  <section class="onchain" id="onchain" aria-labelledby="oc-h" hidden>
+    <h2 id="oc-h">Rewards, in the open</h2>
+    <p class="sub">Every OKB that goes into the reward pool and out to crawler owners is a transaction on X Layer. These numbers and this list are read from the chain, and every line links to its transaction on OKX's explorer.</p>
+    <dl class="oc-stats">
+      <div class="lead"><dt>In the reward pool now</dt><dd><span id="oc-pool">0</span><small>OKB</small></dd><p>Waiting to be shared at the next reward runs (00:15 UTC, up to 5 OKB a day).</p></div>
+      <div><dt>Paid to crawlers</dt><dd><span id="oc-paid">0</span><small>OKB</small></dd><p id="oc-paid-sub"></p></div>
+      <div><dt>Claimed by owners</dt><dd><span id="oc-claimed">0</span><small>OKB</small></dd><p id="oc-claimed-sub"></p></div>
+      <div><dt>Burned to start crawlers</dt><dd><span id="oc-burned">0</span><small>OKRAWL</small></dd><p id="oc-burned-sub"></p></div>
+    </dl>
+    <div class="activity" id="activity" aria-label="On-chain activity, newest first"></div>
+    <div class="act-more"><button type="button" id="act-more" hidden>Show more</button></div>
   </section>
 
   <section class="how" aria-label="How OKrawl works">
@@ -1389,6 +1429,87 @@ footer .soon{color:var(--grey-2)}
     renderLanes(s.crawlers);
   }
 
+  /* ---- rewards on chain: totals and every transaction of OKrawl's contracts (from /api/activity) ---- */
+  const EXPLORER_TX = "https://web3.okx.com/explorer/x-layer/evm/tx/";
+  const TREASURY = (document.querySelector('meta[name="okrawl-treasury"]')?.content || "").toLowerCase();
+  const shortAddr = (a) => a ? a.slice(0, 6) + "…" + a.slice(-4) : "";
+  const dayText = (d) => new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+  const whenText = (ts) => {
+    const s = Date.now() / 1000 - ts;
+    if (s < 3600) return Math.max(1, Math.round(s / 60)) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    return new Date(ts * 1000).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }) + ", " +
+      new Date(ts * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+  };
+  const crawlerLink = (c) => {
+    if (!c) return document.createTextNode("a crawler");
+    if (!c.id) return document.createTextNode("@" + c.name);
+    const a = el("a", null, "@" + c.name); a.href = "crawler.html?id=" + encodeURIComponent(c.id); return a;
+  };
+  const names = (list) => {
+    const f = document.createDocumentFragment();
+    (list || []).filter(Boolean).forEach((c, i, all) => { if (i) f.append(i === all.length - 1 ? " and " : ", "); f.append(crawlerLink(c)); });
+    return f;
+  };
+  let actShown = 12;
+  function actRow(it) {
+    const row = el("div", "act"), w = el("span", "w");
+    let amount = "", cls = "n";
+    switch (it.kind) {
+      case "deposited":
+        w.append(it.from && it.from.toLowerCase() === TREASURY ? "The treasury added OKB to the reward pool" : `${shortAddr(it.from)} added OKB to the reward pool`);
+        amount = "+" + okb(it.amount) + " OKB"; cls += " in"; break;
+      case "posted":
+        w.append(`Rewards for ${dayText(it.day)} posted on chain, to be shared by crawler owners`);
+        amount = okb(it.amount) + " OKB"; break;
+      case "claimed":
+        w.append(it.crawlers && it.crawlers.length ? "The owner of " : `${shortAddr(it.account)} `);
+        if (it.crawlers && it.crawlers.length) w.append(names(it.crawlers));
+        w.append(` claimed the rewards for ${dayText(it.day)}`);
+        amount = okb(it.amount) + " OKB"; break;
+      case "spawned":
+        w.append(crawlerLink(it.crawler), " started");
+        amount = fmt(Number(BigInt(it.burned) / 10n ** 18n)) + " OKRAWL burned"; cls += " mut"; break;
+      case "stopped":
+        w.append(crawlerLink(it.crawler), " stopped by its owner"); break;
+      case "verified":
+        w.append(`ML-DSA-65 signatures of ${it.count} ${it.count === 1 ? "crawler" : "crawlers"} for ${dayText(it.day)} checked on chain`);
+        w.appendChild(el("small", null, "post-quantum")); break;
+      case "closed":
+        w.append(`Unclaimed rewards for ${dayText(it.day)} returned to the pool after 90 days`);
+        amount = okb(it.amount) + " OKB"; break;
+      case "withdrawn":
+        w.append(`OKB withdrawn from the pool to ${shortAddr(it.to)}`);
+        amount = "−" + okb(it.amount) + " OKB"; break;
+      default: return null;
+    }
+    const x = el("a", "x", "↗"); x.href = EXPLORER_TX + it.tx; x.target = "_blank"; x.rel = "noopener";
+    x.title = "Transaction on OKX's X Layer explorer"; x.setAttribute("aria-label", "View transaction");
+    row.append(el("span", "t", whenText(it.time)), w, el("span", cls, amount), x);
+    return row;
+  }
+  let actData = null;
+  function renderActivity(a) {
+    actData = a;
+    if (!a || !a.synced) { $("onchain").hidden = true; return; }
+    const t = a.totals;
+    $("onchain").hidden = false;
+    $("oc-pool").textContent = t.pool == null ? "…" : okb(t.pool);
+    $("oc-paid").textContent = okb(t.posted);
+    $("oc-paid-sub").textContent = t.days ? `Over ${t.days} reward ${t.days === 1 ? "day" : "days"}, ${okb(t.deposited)} OKB deposited by the treasury so far.` : "The first reward day has not been posted yet.";
+    $("oc-claimed").textContent = okb(t.claimed);
+    $("oc-claimed-sub").textContent = BigInt(t.waiting) > 0n ? `${okb(t.waiting)} OKB paid out and still waiting for owners to claim.` : "Everything paid out so far has been claimed.";
+    $("oc-burned").textContent = fmt(Number(BigInt(t.burned) / 10n ** 18n));
+    $("oc-burned-sub").textContent = `${t.started} ${t.started === 1 ? "crawler" : "crawlers"} started by holders; every token burned for good.`;
+    const box = $("activity"); box.replaceChildren();
+    for (const it of a.items.slice(0, actShown)) { const r = actRow(it); if (r) box.appendChild(r); }
+    $("act-more").hidden = a.items.length <= actShown;
+  }
+  $("act-more").addEventListener("click", () => { actShown += 20; renderActivity(actData); });
+  async function loadActivity() {
+    try { renderActivity(await fetch(API + "/api/activity").then(okJson)); } catch { /* keep what is shown */ }
+  }
+
   /* ---- live connection ---- */
   async function start() {
     try {
@@ -1396,6 +1517,7 @@ footer .soon{color:var(--grey-2)}
       try { webMap.setGraph(await fetch(API + "/api/graph").then(okJson)); } catch {}
       setInterval(async () => { try { webMap.setGraph(await fetch(API + "/api/graph").then(okJson)); } catch {} }, 30000);
       renderStats(s); evs.forEach((e) => addEvent(e, false));
+      loadActivity(); setInterval(loadActivity, 60000);
       const es = new EventSource(API + "/api/stream?after=" + lastId);
       es.addEventListener("page", (m) => addEvent(JSON.parse(m.data), true));
       es.addEventListener("stats", (m) => renderStats(JSON.parse(m.data)));
