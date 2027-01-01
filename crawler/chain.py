@@ -275,6 +275,7 @@ def sync_spawns(store: Store, rpc: str, registry: str, start_block: int = 0, chu
 
 DEPOSITED_TOPIC = "0x" + keccak(text="Deposited(address,uint256)").hex()
 EPOCH_POSTED_TOPIC = "0x" + keccak(text="EpochPosted(uint64,bytes32,bytes32,uint256)").hex()
+CLAIMED_TOPIC = "0x" + keccak(text="Claimed(uint64,address,uint256)").hex()
 
 
 def pool_key(distributor: str) -> str:
@@ -321,6 +322,39 @@ def sync_pool_events(store: Store, rpc: str, distributor: str, start_block: int 
                         "block": head, "time": int(time.time())}
     store.meta_set(pool_key(distributor), json.dumps(state))
     return state
+
+
+def claims_key(distributor: str) -> str:
+    return f"claims:{distributor.lower()}"
+
+
+def sync_claims(store: Store, rpc: str, distributor: str, start_block: int = 0, chunk: int = 100) -> dict:
+    """Remembers every Claimed event of RewardDistributor: which owner took which day's share, in which transaction,
+    so a crawler's page can show each paid day as claimed (with the transaction) or not claimed yet.
+
+    Stored as {"<epoch>:<owner, lower case>": {tx, block, time, amount}}. Has its own cursor, so on the first run it
+    reads back from `start_block` even where the pool sync is already ahead."""
+    from eth_abi import decode as abi_decode
+    w3 = _w3(rpc)
+    addr = to_checksum_address(distributor)
+    cursor = f"claim-sync:{distributor.lower()}"
+    frm = int(store.meta_get(cursor, str(start_block)))
+    head = w3.eth.block_number
+    claims = json.loads(store.meta_get(claims_key(distributor), "{}"))
+    while frm <= head:
+        to = min(frm + chunk - 1, head)
+        logs = w3.eth.get_logs({"address": addr, "fromBlock": frm, "toBlock": to, "topics": [CLAIMED_TOPIC]})
+        for lg in sorted(logs, key=lambda x: (x["blockNumber"], x["logIndex"])):
+            epoch = int.from_bytes(bytes(lg["topics"][1]), "big")
+            account = to_checksum_address(bytes(lg["topics"][2])[-20:])
+            (amount,) = abi_decode(["uint256"], bytes(lg["data"]))
+            claims[f"{epoch}:{account.lower()}"] = {
+                "tx": "0x" + bytes(lg["transactionHash"]).hex(), "block": lg["blockNumber"],
+                "time": w3.eth.get_block(lg["blockNumber"])["timestamp"], "amount": str(amount)}
+        store.meta_set(claims_key(distributor), json.dumps(claims))
+        store.meta_set(cursor, str(to + 1))
+        frm = to + 1
+    return claims
 
 
 def _send(w3, fn, key: str) -> str:

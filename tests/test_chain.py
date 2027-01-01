@@ -179,6 +179,13 @@ def test_full_chain_flow(site, tmp_path):  # noqa: F811
         before = w3.eth.get_balance(acct)
         send(dist.functions.claim(acct, epoch, int(c["amount"]), [bytes.fromhex(p[2:]) for p in c["proof"]]), KEYS[0])
         assert w3.eth.get_balance(acct) - before == int(c["amount"])  # the deployer paid the gas, the owner received the full amount
+    # 6c) `chain sync` remembers each claim, so crawler pages can link it (read back from the start block)
+    claimed = chain.sync_claims(store, RPC, dep["distributor"], start_block)
+    assert set(claimed) == {f"{epoch}:{acct.lower()}" for acct in res["claims"]}
+    for acct, c in res["claims"].items():
+        got = claimed[f"{epoch}:{acct.lower()}"]
+        assert got["amount"] == c["amount"] and w3.eth.get_transaction_receipt(got["tx"])["status"] == 1
+    assert chain.sync_claims(store, RPC, dep["distributor"]) == claimed  # continues, nothing new
 
     # 7) The API serves the owner's proofs
     from crawler.web import claims_for

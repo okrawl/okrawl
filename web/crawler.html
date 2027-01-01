@@ -79,7 +79,10 @@ td.site .meter{margin-top:6px}
 .earned{display:flex;align-items:baseline;gap:12px;margin-top:14px}
 .earned b{font-size:clamp(44px,6vw,72px);font-weight:700;letter-spacing:-0.03em;line-height:1}
 .earned span{font-size:22px;color:var(--grey-3)}
-.rday{display:grid;grid-template-columns:130px minmax(0,1fr) 120px;gap:14px;padding:9px 0;border-bottom:1px solid var(--grey-1);font-size:15px;max-width:720px}
+.rday{display:grid;grid-template-columns:130px minmax(0,1fr) 120px 230px;gap:14px;padding:9px 0;border-bottom:1px solid var(--grey-1);font-size:15px;max-width:900px}
+.rday .p{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px}
+.rday .p a{color:var(--white);text-decoration:underline;text-underline-offset:3px}
+.rday .p .wait{color:var(--grey-3)}
 .rday .t{color:var(--grey-3)}
 .rday .n{text-align:right;font-weight:500}
 .chain{padding:32px 0 8px;border-top:1px solid var(--grey-1);margin-top:32px}
@@ -117,6 +120,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
   .oc .n{white-space:nowrap}
   .doc{grid-template-columns:minmax(0,1fr) 70px}
   .rday{grid-template-columns:96px minmax(0,1fr) 92px;gap:10px}
+  .rday .p{grid-column:1 / -1;margin-top:-4px}
   .doc .t{grid-column:1 / -1;margin-bottom:-8px}
   .stat{padding:18px 16px}
 }
@@ -198,7 +202,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
 
       <section class="chain" id="chain" aria-labelledby="chain-h" hidden>
         <h2 id="chain-h">On chain</h2>
-        <p class="lead">Where this crawler lives on X Layer. Every link opens the OKLink explorer, so you can check it yourself.</p>
+        <p class="lead">Where this crawler lives on X Layer. Every link opens OKX's X Layer explorer, so you can check it yourself.</p>
         <div class="crow"><span class="t">Owner</span><span class="v" id="ch-owner"></span></div>
         <div class="crow" id="ch-reg-row"><span class="t">CrawlerRegistry</span><span class="v" id="ch-reg"></span></div>
         <div class="crow"><span class="t">ML-DSA-65 key hash</span><span class="v" id="ch-key"></span></div>
@@ -255,9 +259,11 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
     if (h >= 1) return `${h} h ${m} min`;
     return `${Math.max(1, m)} min`;
   };
-  const OKLINK = "https://www.oklink.com/x-layer/evm/address/";
+  const EXPLORER_ADDR = "https://web3.okx.com/explorer/x-layer/evm/address/";
+  const EXPLORER_TX = "https://web3.okx.com/explorer/x-layer/evm/tx/";
+  const txLink = (tx, text, title) => { const a = el("a", null, text); a.href = EXPLORER_TX + tx; a.target = "_blank"; a.rel = "noopener"; a.title = title + ": " + tx; return a; };
   const isAddr = (a) => typeof a === "string" && /^0x[0-9a-fA-F]{40}$/.test(a);
-  const addrLink = (addr, text) => { const a = el("a", "owner", text || addr); a.href = OKLINK + addr; a.target = "_blank"; a.rel = "noopener"; a.title = addr + " on the OKLink explorer"; return a; };
+  const addrLink = (addr, text) => { const a = el("a", "owner", text || addr); a.href = EXPLORER_ADDR + addr; a.target = "_blank"; a.rel = "noopener"; a.title = addr + " on the OKX X Layer explorer"; return a; };
   const okb = (wei) => {
     let w; try { w = BigInt(wei || "0"); } catch { w = 0n; }
     if (w === 0n) return "0";
@@ -363,7 +369,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
       const days = c.reward_days || [];
       $("rw-total").textContent = okb(c.earned);
       $("rw-sub").textContent = days.length
-        ? `Earned in total over ${days.length} ${days.length === 1 ? "day" : "days"} since it started. This is everything it has earned, so it does not drop when its owner claims.`
+        ? `Earned in total over ${days.length} ${days.length === 1 ? "day" : "days"} since it started. This is everything it has earned, so it does not drop when its owner claims. Each day links to its posting on X Layer and, once the owner has claimed it, to the claim; one claim covers every crawler of that wallet for the day.`
         : "Nothing yet. Rewards are worked out once a day (UTC), after the crawler's first full day.";
       const est = $("rw-est"); est.hidden = c.est_today == null;
       if (c.est_today != null) {
@@ -378,6 +384,12 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
         const row = el("div", "rday");
         row.append(el("span", "t", new Date(d.day + "T00:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })),
                    el("span", "t", fmt(d.tokens) + " tokens"), el("span", "n", okb(d.reward) + " OKB"));
+        // proof on chain: the day's posting, and the owner's claim (one claim per wallet and day)
+        const p = el("span", "p");
+        if (d.posted_tx) p.appendChild(txLink(d.posted_tx, "Posted ↗", "Reward day posted to RewardDistributor"));
+        if (d.claim_tx) p.appendChild(txLink(d.claim_tx, "Claimed ↗", "Claimed by the owner"));
+        else p.appendChild(el("span", "wait", "Not claimed yet"));
+        row.appendChild(p);
         box.appendChild(row);
       }
     }

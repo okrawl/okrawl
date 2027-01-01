@@ -102,6 +102,16 @@ class ReadOnlyDB:
         return {"day": time.strftime("%Y-%m-%d", time.gmtime(day0)), "pool": str(pool), "available": bal["available"],
                 "cap": bal["cap"], "as_of": bal["time"], "tokens": total, "per": per}
 
+    def claims(self) -> dict:
+        """Claimed events of this network's RewardDistributor (from `chain sync`): {"<epoch>:<owner>": {tx, ...}}."""
+        if not self.distributor:
+            return {}
+        try:
+            r = self.q("SELECT value FROM meta WHERE key=?", (f"claims:{self.distributor.lower()}",))
+        except sqlite3.OperationalError:
+            return {}
+        return json.loads(r[0]["value"]) if r else {}
+
     _stats_cache: tuple[float, dict] | None = None
     _rewards_cache: tuple[float, dict] | None = None
 
@@ -123,7 +133,8 @@ class ReadOnlyDB:
                 amt = int(c.get("reward", "0"))
                 per[c["crawler_id"]] = per.get(c["crawler_id"], 0) + amt
                 days.setdefault(c["crawler_id"], []).append(
-                    {"day": data["day"], "tokens": c.get("tokens", 0), "reward": str(amt)})
+                    {"day": data["day"], "epoch": data.get("epoch"), "tokens": c.get("tokens", 0), "reward": str(amt),
+                     "posted_tx": _hex_tx(data["posted_tx"])})
             total += int(data.get("total", "0"))
         out = {"per": per, "days": days, "total": total, "posted_days": posted}
         self._rewards_cache = (now, out)
@@ -294,6 +305,12 @@ class ReadOnlyDB:
         c["rank"] = 1 + [x["id"] for x in s["crawlers"]].index(cid)
         c["crawlers"] = len(s["crawlers"])
         c["reward_days"] = [] if c["team"] else list(reversed(self.rewards()["days"].get(c["chain_id"], [])))[:60]
+        if c["reward_days"]:  # proof of each paid day: the owner's claim transaction, or None while not claimed yet.
+            # A claim is per owner and day, so one claim covers every crawler that wallet runs.
+            claimed = self.claims()
+            owner = (c["owner_address"] or "").lower()
+            c["reward_days"] = [d | {"claim_tx": (claimed.get(f"{d['epoch']}:{owner}") or {}).get("tx")}
+                                for d in c["reward_days"]]
         # on chain: its id in CrawlerRegistry, its ML-DSA-65 key hash, and the other crawlers its wallet started
         c["registry"] = self.registry
         c["key_hash"], c["key_on_chain"], c["same_owner"] = None, False, []
@@ -307,6 +324,10 @@ class ReadOnlyDB:
                                                f"AND lower(owner)=lower(?) AND id != ?{hid} ORDER BY chain_id",
                                                (c["owner_address"], cid, *hid_p))]
         return c
+
+
+def _hex_tx(h: str) -> str:
+    return h if h.startswith("0x") else "0x" + h
 
 
 def reward_files(rewards_dir: Path, registry: str | None = None) -> list[tuple[Path, dict]]:

@@ -79,11 +79,15 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
 - If the page cannot reach the API, it runs on sample data with a clear "Demo data" banner, for serverless previews.
 - When exposing it to the internet, put Caddy or nginx in front (HTTPS). nginx needs `proxy_buffering off;` for
   `/api/stream`.
-- Owner wallet addresses are shown shortened (`0x4b2a…91c0`) and link to the owner's page on the OKLink X Layer
-  explorer; the API also returns the full address (`owner_address`), which is public on chain anyway. Page text and
-  error details are not exposed by the API.
+- Owner wallet addresses are shown shortened (`0x4b2a…91c0`) and link to the owner's page on OKX's X Layer
+  explorer (`web3.okx.com/explorer/x-layer/evm/address/<address>`; transactions `…/evm/tx/<hash>`); the API also
+  returns the full address (`owner_address`), which is public on chain anyway. Page text and error details are not
+  exposed by the API.
 - A community crawler's page has an "On chain" section: owner, its id in CrawlerRegistry, its ML-DSA-65 key hash
   (and whether it is written on chain), and the other crawlers the same wallet started.
+- Each paid day in a crawler's "Rewards" list links to the day's posting transaction and, once the owner has claimed
+  it, to the claim transaction ("Not claimed yet" until then). `chain sync` records RewardDistributor's `Claimed`
+  events (meta key `claims:<distributor>`); a claim is per wallet and day, so it covers every crawler of that wallet.
 
 ## Settings (environment variables)
 

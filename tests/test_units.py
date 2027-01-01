@@ -179,3 +179,30 @@ def test_crawler_page_lists_owner_link_key_and_same_wallet_crawlers(tmp_path):
     t = db.crawler("team1")
     assert t["owner_address"] is None and t["same_owner"] == [] and t["key_hash"] is None
     assert db.crawler("x3")["same_owner"] == []
+
+
+def test_crawler_reward_days_link_the_posting_and_the_owners_claim(tmp_path):
+    """A paid day shows its posting transaction and, once the owner claimed that day, the claim transaction; the
+    claim is per wallet and day, so it shows on every crawler of that wallet."""
+    import json
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB
+    alice, reg, dist = "0x" + "a" * 40, "0x" + "1" * 40, "0x" + "d" * 40
+    st = Store(tmp_path / "crawl.sqlite")
+    for cid, name in (("x1", "one"), ("x2", "two")):
+        st.upsert_crawler(cid, name, alice)
+    st.execute("UPDATE crawlers SET chain_id=CAST(substr(id, 2) AS INTEGER)")
+    st.meta_set(f"claims:{dist}", json.dumps({f"20818:{alice}": {"tx": "0x" + "e" * 64, "amount": "3"}}))
+    st.close()
+    rw = tmp_path / "rewards"; rw.mkdir()
+    for epoch, day, posted in ((20818, "2026-12-31", "f" * 64), (20819, "2027-01-01", "0x" + "9" * 64)):
+        (rw / f"{epoch}.json").write_text(json.dumps({
+            "epoch": epoch, "day": day, "registry": reg, "total": "3", "posted_tx": posted,
+            "crawlers": [{"crawler_id": 1, "tokens": 10, "reward": "2"}, {"crawler_id": 2, "tokens": 5, "reward": "1"}]}))
+    db = ReadOnlyDB(tmp_path / "crawl.sqlite", registry=reg, distributor=dist)
+    for cid in ("x1", "x2"):
+        days = {d["day"]: d for d in db.crawler(cid)["reward_days"]}
+        assert days["2026-12-31"]["posted_tx"] == "0x" + "f" * 64          # stored without 0x, served with it
+        assert days["2026-12-31"]["claim_tx"] == "0x" + "e" * 64
+        assert days["2027-01-01"]["claim_tx"] is None                      # posted, not claimed yet
+    assert ReadOnlyDB(tmp_path / "crawl.sqlite", registry=reg).crawler("x1")["reward_days"][0]["claim_tx"] is None

@@ -141,6 +141,10 @@ def _chain(a, st: Settings) -> int:
                 chain.sync_pool_events(store, rpc, dist, a.start_block)
             except Exception as e:  # never block the crawler sync and key registration that follow
                 print(f"pool events not synced: {e}", file=sys.stderr)
+            try:  # who claimed which day, for the crawler pages
+                chain.sync_claims(store, rpc, dist, a.start_block)
+            except Exception as e:
+                print(f"claims not synced: {e}", file=sys.stderr)
     elif a.chain_cmd == "keys":
         rpc, reg, key = _need("XLAYER_RPC", "OKRAWL_REGISTRY", "OKRAWL_OPERATOR_KEY")
         print(json.dumps(chain.register_keys(store, rpc, reg, key), indent=2))

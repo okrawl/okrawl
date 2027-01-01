@@ -490,12 +490,12 @@ footer .soon{color:var(--grey-2)}
     ["dup", "Copies", "#5a5a5a"], ["other", "Too short, failed or blocked", "#2e2e2e"],
   ];
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  // a community crawler's owner, linked to its page on the OKLink X Layer explorer
-  const OKLINK_ADDR = "https://www.oklink.com/x-layer/evm/address/";
+  // a community crawler's owner, linked to its page on OKX's X Layer explorer
+  const EXPLORER_ADDR = "https://web3.okx.com/explorer/x-layer/evm/address/";
   const ownerNode = (c, fallback) => {
     if (c.owner_address && /^0x[0-9a-fA-F]{40}$/.test(c.owner_address)) {
-      const a = el("a", "owner", c.owner); a.href = OKLINK_ADDR + c.owner_address; a.target = "_blank"; a.rel = "noopener";
-      a.title = c.owner_address + " on the OKLink explorer"; return a;
+      const a = el("a", "owner", c.owner); a.href = EXPLORER_ADDR + c.owner_address; a.target = "_blank"; a.rel = "noopener";
+      a.title = c.owner_address + " on the OKX X Layer explorer"; return a;
     }
     return document.createTextNode(c.owner || fallback);
   };
