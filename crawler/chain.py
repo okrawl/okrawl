@@ -90,12 +90,29 @@ def day_bounds(epoch: int) -> tuple[float, float]:
     return epoch * 86400.0, (epoch + 1) * 86400.0
 
 
-def dataset_root_for_day(store: Store, epoch: int) -> str:
-    """Binary Merkle root over the sha256 hashes of documents added that day (same method as export.py)."""
-    from .export import merkle_root
+def day_leaves(store: Store, epoch: int) -> list[str]:
+    """The sha256 hashes of the documents added that day, in the order they were stored: the leaves of its root."""
     a, b = day_bounds(epoch)
     rows = store.query("SELECT sha256 FROM documents WHERE fetched_at >= ? AND fetched_at < ? ORDER BY id", (a, b))
-    return "0x" + merkle_root([r["sha256"] for r in rows])
+    return [r["sha256"] for r in rows]
+
+
+def dataset_root_for_day(store: Store, epoch: int, leaves: list[str] | None = None) -> str:
+    """Binary Merkle root over the sha256 hashes of documents added that day (same method as export.py)."""
+    from .export import merkle_root
+    return "0x" + merkle_root(day_leaves(store, epoch) if leaves is None else leaves)
+
+
+def write_day_leaves(out_dir: Path, epoch: int, leaves: list[str], dataset_root: str) -> Path:
+    """Keeps the day's leaves next to its reward file (rewards/leaves/<epoch>.json), so okrawl.fun/verify can prove a
+    page is in the day's root even if a later quality pass takes documents of that day out of the dataset."""
+    from .export import merkle_root
+    if "0x" + merkle_root(leaves) != dataset_root:
+        raise ValueError(f"leaves of day {epoch} do not give its dataset root {dataset_root}")
+    path = out_dir / "leaves" / f"{epoch}.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"epoch": epoch, "dataset_root": dataset_root, "leaves": leaves}))
+    return path
 
 
 # --------------------------------------------------------------------------- post-quantum keys
@@ -154,11 +171,14 @@ def compute_rewards(store: Store, epoch: int, pool_wei: int, out_dir: Path | Non
     - Rounding dust goes to the largest share; the total is always exactly pool_wei.
     """
     a, b = day_bounds(epoch)
+    leaves = day_leaves(store, epoch)
     rows = store.query(
         "SELECT c.id, c.chain_id, c.owner, COALESCE(SUM(d.est_tokens),0) AS tokens, COUNT(d.id) AS docs "
         "FROM crawlers c JOIN documents d ON d.crawler_id=c.id AND d.fetched_at >= ? AND d.fetched_at < ? "
         "WHERE c.chain_id IS NOT NULL AND c.owner IS NOT NULL GROUP BY c.id ORDER BY c.chain_id", (a, b))
-    dataset_root = dataset_root_for_day(store, epoch)
+    dataset_root = dataset_root_for_day(store, epoch, leaves)
+    if out_dir is not None:
+        write_day_leaves(out_dir, epoch, leaves, dataset_root)
     total_tokens = sum(r["tokens"] for r in rows)
     result: dict = {"epoch": epoch, "day": datetime.fromtimestamp(a, timezone.utc).strftime("%Y-%m-%d"),
                     "network_chain_id": network_chain_id, "registry": to_checksum_address(registry),

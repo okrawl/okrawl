@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE INDEX IF NOT EXISTS ix_events_ts ON events(ts);
 CREATE INDEX IF NOT EXISTS ix_events_crawler ON events(crawler_id, outcome);
+-- okrawl.fun/verify looks a page up by its URL in every table that may hold it
+CREATE INDEX IF NOT EXISTS ix_events_url ON events(url);
+CREATE INDEX IF NOT EXISTS ix_rejected_url ON rejected_documents(url);
 
 -- every event of OKrawl's own contracts, for the public activity list (from `chain sync`)
 CREATE TABLE IF NOT EXISTS chain_activity (

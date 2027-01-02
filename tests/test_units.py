@@ -632,6 +632,85 @@ def test_site_tokens_are_filled_from_stored_documents(tmp_path):
     assert Store(path).site("h.com")["kept_tokens"] == 1234
 
 
+def test_merkle_proof_leads_to_the_daily_root():
+    import hashlib
+    from crawler.export import merkle_root
+    from crawler.web import merkle_proof
+    for n in (1, 2, 3, 5, 8, 13):
+        leaves = [hashlib.sha256(str(i).encode()).hexdigest() for i in range(n)]
+        root = merkle_root(leaves)
+        for i in range(n):
+            h = bytes.fromhex(leaves[i])
+            for step in merkle_proof(leaves, i):
+                s = bytes.fromhex(step["hash"])
+                h = hashlib.sha256(h + s if step["side"] == "right" else s + h).digest()
+            assert h.hex() == root, (n, i)
+
+
+def test_verify_lookup_covers_every_state(tmp_path):
+    import json, time
+    from crawler import chain
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB, RateLimiter, VerifyLookup
+    path = tmp_path / "crawl.sqlite"
+    st = Store(path)
+    st.upsert_registered(7, "satoshi", "0x" + "a" * 40, 0)
+    cid = st.query("SELECT id FROM crawlers WHERE chain_id=7")[0]["id"]
+    st.upsert_crawler("team1", "hal")
+    epoch = int(time.time() // 86400) - 3
+    t = epoch * 86400 + 100
+    doc = "INSERT INTO documents(url, domain, title, kind, text, words, est_tokens, relevance, judge, sha256, " \
+          "crawler_id, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+    shas = [f"{i:064x}" for i in range(1, 6)]
+    for i, h in enumerate(shas):
+        st.execute(doc, (f"https://a.org/p{i}", "a.org", f"Page {i}", "html", "text", 1, 100 + i, 1.0, "lexicon", h,
+                         cid if i != 4 else "team1", t + i))
+    st.execute(doc, ("https://a.org/long#part-1", "a.org", "Long (part 1 of 2)", "html", "x", 1, 50, 1, "lexicon",
+                     "f" * 64, cid, time.time()))
+    st.execute(doc, ("https://a.org/long#part-2", "a.org", "Long (part 2 of 2)", "html", "x", 1, 60, 1, "lexicon",
+                     "e" * 64, cid, time.time()))
+    st.execute("INSERT INTO rejected_documents(url, domain, title, est_tokens, sha256, crawler_id, fetched_at, reason, "
+               "rejected_at) VALUES ('https://b.org/x','b.org','Gone',10,'ab',?,?,'too short once menus are removed',?)",
+               (cid, t, time.time()))
+    st.log_event(cid, "https://c.org/off", "offtopic")
+    st.enqueue("https://d.org/wait", "d.org", 1, 0.5, None)
+    root = chain.dataset_root_for_day(st, epoch)
+    rewards = tmp_path / "rewards"
+    rewards.mkdir()
+    (rewards / f"{epoch}.json").write_text(json.dumps({
+        "epoch": epoch, "registry": "0x" + "1" * 40, "dataset_root": root, "posted_tx": "0x" + "9" * 64,
+        "crawlers": [{"crawler_id": 7, "tokens": 406, "docs": 4, "pq": {
+            "scheme": "ML-DSA-65", "key_hash": "0x01", "message": "0x02", "signature_sha256": "03",
+            "signature": "0x04", "public_key": "0x05"}}]}))
+    chain.write_day_leaves(rewards, epoch, chain.day_leaves(st, epoch), root)
+    st.execute("INSERT INTO chain_activity(tx, log_index, block, time, contract, kind, data) VALUES (?,?,?,?,?,?,?)",
+               ("8" * 64, 0, 1, t, "0xv", "verified", json.dumps({"epoch": epoch, "id": 7, "tokens": "406", "docs": "4"})))
+    v = VerifyLookup(ReadOnlyDB(path, registry="0x" + "1" * 40, distributor="0xd"))
+
+    k = v.lookup("https://a.org/p2?utm_source=x")          # tracking parameters are ignored, as when crawling
+    assert k["status"] == "kept" and len(k["parts"]) == 1
+    p = k["parts"][0]
+    assert p["crawler"]["name"] == "satoshi" and p["tokens"] == 102 and p["sha256"] == shas[2]
+    d = p["day"]
+    assert d["state"] == "posted" and d["dataset_root"] == root and d["proof"]["index"] == 2
+    assert d["signature"]["attest_tx"] == "0x" + "8" * 64 and d["signature"]["tokens"] == 406
+    team = v.lookup("http://a.org/p4")["parts"][0]             # http/https variants are found too
+    assert team["crawler"]["team"] is True and "signature" not in team["day"]
+    long = v.lookup("https://a.org/long")
+    assert [x["tokens"] for x in long["parts"]] == [50, 60] and long["parts"][0]["day"]["state"] == "today"
+    gone = v.lookup("https://b.org/x")
+    assert gone["status"] == "removed" and "too short" in gone["parts"][0]["reason"]
+    assert v.lookup("https://c.org/off")["reason"].startswith("Off-topic")
+    assert v.lookup("https://d.org/wait")["status"] == "queued"
+    assert v.lookup("https://e.org/")["status"] == "never"
+    assert v.lookup("not a url")["status"] == "invalid"
+    assert "text" not in json.dumps(k)                          # never the crawled text
+
+    rl = RateLimiter(3, 60)
+    assert [rl.check("ip", 100 + i) for i in range(3)] == [0, 0, 0]
+    assert rl.check("ip", 103) > 0 and rl.check("other", 103) == 0 and rl.check("ip", 161) == 0
+
+
 def test_a_dead_browser_sends_the_page_back_and_stops_the_crawler(tmp_path):
     import asyncio
     from crawler.config import Settings

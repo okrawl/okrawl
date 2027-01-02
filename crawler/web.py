@@ -432,10 +432,200 @@ def claims_for(rewards_dir: Path, address: str, registry: str | None = None) -> 
     return {"address": address, "claims": out}
 
 
+# ---------------------------------------------------------------- okrawl.fun/verify
+
+def merkle_proof(leaves: list[str], index: int) -> list[dict]:
+    """The path from leaf `index` to the root of export.merkle_root's tree (sha256 of left+right, an odd last node
+    paired with itself): each step is the sibling hash and the side it sits on."""
+    import hashlib
+    level = [bytes.fromhex(h) for h in leaves]
+    path, i = [], index
+    while len(level) > 1:
+        if len(level) % 2:
+            level.append(level[-1])
+        sib = i ^ 1
+        path.append({"hash": level[sib].hex(), "side": "right" if sib > i else "left"})
+        level = [hashlib.sha256(level[k] + level[k + 1]).digest() for k in range(0, len(level), 2)]
+        i //= 2
+    return path
+
+
+# why a page that was read is not in the dataset, in plain words (events.outcome -> text)
+NOT_KEPT = {
+    "offtopic": "Off-topic: the page was not enough about crypto.",
+    "thin": "Too short: not enough text once menus and footers were removed.",
+    "duplicate": "A copy: the same text was already in the dataset.",
+    "near_duplicate": "A near copy: almost the same text was already in the dataset.",
+    "non_english": "Not in English.",
+    "junk": "Mostly code, numbers or addresses rather than text.",
+    "repetitive": "The text mostly repeats itself.",
+    "robots": "The site's robots.txt asks crawlers not to read this page, so it was not opened.",
+    "error": "The page could not be loaded.",
+}
+
+
+def _url_variants(url: str) -> list[str]:
+    """The URL as given (normalized) plus http/https and trailing-slash variants, most likely first."""
+    out = [url]
+    other = ("http://" + url[8:]) if url.startswith("https://") else ("https://" + url[7:])
+    out.append(other)
+    for u in list(out):
+        if "?" not in u:
+            out.append(u[:-1] if u.endswith("/") and u.count("/") > 3 else (u + "/" if not u.endswith("/") else u))
+    return list(dict.fromkeys(out))
+
+
+class VerifyLookup:
+    """Answers "is this page in the OKrawl dataset, and can that be proven?" for okrawl.fun/verify.
+    Shows title, URL, hash and counts only: never the crawled text."""
+
+    def __init__(self, db: ReadOnlyDB):
+        self.db = db
+        self._leaves: dict[int, tuple[float, list[str], dict[str, int]]] = {}
+
+    def _day_file(self, epoch: int) -> dict | None:
+        p = self.db.rewards_dir / f"{epoch}.json"
+        try:
+            data = json.loads(p.read_text())
+        except (OSError, ValueError):
+            return None
+        if self.db.registry and str(data.get("registry", "")).lower() != self.db.registry.lower():
+            return None
+        return data
+
+    def _day_leaves(self, epoch: int) -> tuple[list[str], dict[str, int]] | None:
+        p = self.db.rewards_dir / "leaves" / f"{epoch}.json"
+        try:
+            mtime = p.stat().st_mtime
+        except OSError:
+            return None
+        hit = self._leaves.get(epoch)
+        if hit and hit[0] == mtime:
+            return hit[1], hit[2]
+        leaves = json.loads(p.read_text())["leaves"]
+        self._leaves[epoch] = (mtime, leaves, {h: i for i, h in enumerate(leaves)})
+        return leaves, self._leaves[epoch][2]
+
+    def _first_paid_day(self) -> int | None:
+        days = [d.get("epoch") for _, d in reward_files(self.db.rewards_dir, self.db.registry) if d.get("posted_tx")]
+        return min(days) if days else None
+
+    def _crawler(self, cid: str) -> dict:
+        r = self.db.q("SELECT id, name, chain_id FROM crawlers WHERE id=?", (cid,))
+        if not r or cid in self.db.hidden:
+            return {"name": None, "page_id": None, "chain_id": None, "team": None}
+        r = r[0]
+        return {"name": r["name"], "page_id": r["id"], "chain_id": r["chain_id"], "team": r["chain_id"] is None}
+
+    def _day(self, doc: dict, crawler: dict) -> dict:
+        """Which day the page counted for, and the proofs for that day when its root is on X Layer."""
+        epoch = int(doc["fetched_at"] // 86400)
+        day = {"epoch": epoch, "date": time.strftime("%Y-%m-%d", time.gmtime(epoch * 86400))}
+        today = int(time.time() // 86400)
+        data = self._day_file(epoch)
+        if epoch >= today:
+            return day | {"state": "today"}
+        if not data or not data.get("posted_tx"):
+            first = self._first_paid_day()
+            return day | {"state": "before_rewards" if first is None or epoch < first else "not_posted"}
+        day |= {"state": "posted", "dataset_root": data["dataset_root"], "posted_tx": _hex_tx(data["posted_tx"]),
+                "distributor": self.db.distributor}
+        got = self._day_leaves(epoch)
+        if got is None:
+            day["proof"] = None
+        else:
+            leaves, index = got
+            i = index.get(doc["sha256"])
+            day["proof"] = None if i is None else {"leaf": doc["sha256"], "index": i, "leaves": len(leaves),
+                                                   "path": merkle_proof(leaves, i)}
+        if crawler.get("chain_id") is not None:
+            entry = next((c for c in data.get("crawlers", []) if c.get("crawler_id") == crawler["chain_id"]), None)
+            if entry:
+                tx = None
+                for r in self.db.q("SELECT tx, data FROM chain_activity WHERE kind='verified'"):
+                    d = json.loads(r["data"])
+                    if int(d.get("epoch", -1)) == epoch and int(d.get("id", -1)) == crawler["chain_id"]:
+                        tx = _hex_tx(r["tx"])
+                day["signature"] = {"crawler_id": entry["crawler_id"], "tokens": entry["tokens"], "docs": entry["docs"],
+                                    **{k: entry["pq"][k] for k in ("scheme", "key_hash", "message", "signature_sha256",
+                                                                    "signature", "public_key")},
+                                    "attest_tx": tx}
+        return day
+
+    def lookup(self, raw: str) -> dict:
+        from .urls import normalize
+        url = normalize((raw or "").strip()[:2000])
+        if not url:
+            return {"status": "invalid", "message": "That does not look like a web address (it should start with https://)."}
+        cands = _url_variants(url)
+        cols = "id, url, domain, title, est_tokens, sha256, crawler_id, fetched_at"
+        for table, status in (("documents", "kept"), ("rejected_documents", "removed")):
+            for u in cands:
+                extra = ", reason, rejected_at" if status == "removed" else ""
+                rows = self.db.q(f"SELECT {cols}{extra} FROM {table} WHERE url=? OR (url >= ? AND url < ?) ORDER BY id",
+                                 (u, u + "#part-", u + "#part."))
+                if rows:
+                    parts = []
+                    for r in rows:
+                        d = dict(r)
+                        crawler = self._crawler(d["crawler_id"])
+                        parts.append({"url": d["url"], "title": d["title"], "tokens": d["est_tokens"],
+                                      "sha256": d["sha256"], "read_at": d["fetched_at"], "crawler": crawler,
+                                      "day": self._day(d, crawler),
+                                      **({"reason": d["reason"], "removed_at": d["rejected_at"]}
+                                         if status == "removed" else {})})
+                    return {"status": status, "url": u, "parts": parts}
+        for u in cands:
+            r = self.db.q("SELECT url, fetched_at FROM other_language_documents WHERE url=?", (u,))
+            if r:
+                return {"status": "rejected", "url": u, "reason": NOT_KEPT["non_english"], "read_at": r[0]["fetched_at"]}
+        for u in cands:
+            r = self.db.q("SELECT outcome, detail, ts FROM events WHERE url=? ORDER BY id DESC LIMIT 1", (u,))
+            if r and r[0]["outcome"] != "kept":
+                o = r[0]["outcome"]
+                reason = NOT_KEPT.get(o, "Not kept.")
+                if o == "error" and r[0]["detail"]:
+                    reason += f" ({r[0]['detail'][:80]})"
+                return {"status": "rejected", "url": u, "reason": reason, "read_at": r[0]["ts"]}
+        for u in cands:
+            r = self.db.q("SELECT state FROM frontier WHERE url=?", (u,))
+            if r and r[0]["state"] in ("queued", "leased"):
+                return {"status": "queued", "url": u}
+            if r and r[0]["state"] in ("skipped", "failed"):
+                return {"status": "rejected", "url": u, "reason": "Skipped: the page could not be read or a crawl "
+                        "rule excludes it (for example robots.txt or a file type we do not read)."}
+        return {"status": "never", "url": url}
+
+
+class RateLimiter:
+    """At most `limit` requests per `window_s` seconds from one address (sliding window)."""
+
+    def __init__(self, limit: int = 30, window_s: float = 60.0):
+        self.limit, self.window = limit, window_s
+        self.hits: dict[str, list[float]] = {}
+        self.lock = threading.Lock()
+
+    def check(self, key: str, now: float | None = None) -> float:
+        """0 when allowed; otherwise the seconds to wait."""
+        now = time.time() if now is None else now
+        with self.lock:
+            h = [t for t in self.hits.get(key, []) if t > now - self.window]
+            if len(h) >= self.limit:
+                self.hits[key] = h
+                return max(1.0, h[0] + self.window - now)
+            h.append(now)
+            self.hits[key] = h
+            if len(self.hits) > 50_000:   # forget quiet addresses now and then
+                self.hits = {k: v for k, v in self.hits.items() if v and v[-1] > now - self.window}
+            return 0.0
+
+
 def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] = ()):
     web_root = web_dir.resolve()
     rewards_dir = db.path.parent / "rewards"
     allowed = {o.rstrip("/") for o in allow_origins}
+    verifier = VerifyLookup(db)
+    verify_limit = RateLimiter(30, 60.0)
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "OKrawl/0.1"
@@ -493,6 +683,14 @@ def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] =
                 if u.path.startswith("/api/crawlers/"):
                     c = db.crawler(u.path.rsplit("/", 1)[-1])
                     return self._json(c) if c else self._json({"error": "not found"}, 404)
+                if u.path == "/api/verify":
+                    # behind Caddy the visitor's address is the first X-Forwarded-For entry
+                    ip = (self.headers.get("X-Forwarded-For") or self.client_address[0]).split(",")[0].strip()
+                    wait = verify_limit.check(ip)
+                    if wait:
+                        return self._send(429, json.dumps({"error": "too many lookups", "retry_after": int(wait) + 1}).encode(),
+                                          "application/json; charset=utf-8", {"Retry-After": str(int(wait) + 1)})
+                    return self._json(verifier.lookup(qs.get("url", [""])[0]))
                 if u.path == "/api/stream":
                     # continue from `after` when given (0 included); otherwise send only new events
                     return self._stream(int(qs["after"][0] or 0) if "after" in qs else None)

@@ -95,13 +95,15 @@ a.owner{color:inherit;text-decoration-color:var(--grey-2)}
 a.owner:hover{color:var(--white)}
 @media (max-width:560px){.crow{grid-template-columns:1fr;gap:2px}}
 .recent{padding:32px 0 56px;border-top:1px solid var(--grey-1);margin-top:32px}
-.doc{display:grid;grid-template-columns:80px minmax(0,1fr) 90px;gap:14px;padding:11px 0;border-bottom:1px solid var(--grey-1);font-size:15px;align-items:baseline}
+.doc{display:grid;grid-template-columns:80px minmax(0,1fr) 90px 64px;gap:14px;padding:11px 0;border-bottom:1px solid var(--grey-1);font-size:15px;align-items:baseline}
 .doc .t{color:var(--grey-3);font-size:14px}
 .doc a{text-decoration:none;min-width:0}
 .doc a b{display:block;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .doc a span{display:block;color:var(--grey-3);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .doc a:hover b{text-decoration:underline}
 .doc .n{text-align:right;color:var(--grey-4)}
+.doc a.vf{font-size:13px;color:var(--grey-4);text-align:right;text-decoration:underline;text-underline-offset:3px}
+.doc a.vf:hover{color:var(--white)}
 .empty{color:var(--grey-3);padding:12px 0}
 
 .msg{padding:80px 0 120px}
@@ -118,7 +120,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
   .head .bot{width:52px;height:46px}
   .oc{grid-template-columns:112px minmax(0,1fr) auto;gap:10px;font-size:14px}
   .oc .n{white-space:nowrap}
-  .doc{grid-template-columns:minmax(0,1fr) 70px}
+  .doc{grid-template-columns:minmax(0,1fr) 70px 52px}
   .rday{grid-template-columns:96px minmax(0,1fr) 92px;gap:10px}
   .rday .p{grid-column:1 / -1;margin-top:-4px}
   .doc .t{grid-column:1 / -1;margin-bottom:-8px}
@@ -135,6 +137,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
     </a>
     <div class="meta">
       <a href="bots.html" style="color:var(--white)">Run a crawler</a>
+      <a href="verify">Verify</a>
       <span>On X Layer</span>
     </div>
   </header>
@@ -402,7 +405,10 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;border-top:
       const [h, p] = splitUrl(d.url);
       a.href = d.url; a.rel = "nofollow noopener"; a.target = "_blank"; a.title = d.url;
       a.append(el("b", null, d.title || h + p), el("span", null, h + p));
-      row.append(el("span", "t", ago(d.ts)), a, el("span", "n", "+" + fmt(d.tokens)));
+      const vf = el("a", "vf", "Verify");   // proof that this page is in that day's root on X Layer
+      vf.href = "verify?url=" + encodeURIComponent(d.url.replace(/#part-\d+$/, ""));
+      vf.setAttribute("aria-label", "Verify " + (d.title || h + p));
+      row.append(el("span", "t", ago(d.ts)), a, el("span", "n", "+" + fmt(d.tokens)), vf);
       rc.appendChild(row);
     }
   }

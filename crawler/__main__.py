@@ -56,6 +56,9 @@ def main(argv: list[str] | None = None) -> int:
     c3.add_argument("--pool", required=True, help="OKB to distribute (40%% of the day's trading fee income), e.g. 1.25; or 'auto' (the contract's pool, up to the cap)")
     c4 = chs.add_parser("post", help="post a computed reward tree to RewardDistributor")
     c4.add_argument("--day", required=True)
+    c6 = chs.add_parser("leaves", help="save a posted day's document hashes for okrawl.fun/verify (checks them against "
+                                       "the day's dataset root first)")
+    c6.add_argument("--day", required=True, help="UTC day, YYYY-MM-DD")
     c5 = chs.add_parser("attest", help="verify a posted day's ML-DSA-65 signatures on chain (ContributionVerifier)")
     c5.add_argument("--day", required=True)
     chs.add_parser("daily", help="compute and post yesterday's rewards from the pooled OKB, then verify the signatures "
@@ -186,6 +189,11 @@ def _chain(a, st: Settings) -> int:
         tx = chain.post_epoch(rpc, dist, key, data)
         chain.mark_posted(path, data, tx)
         print("tx:", tx)
+    elif a.chain_cmd == "leaves":
+        epoch = chain.utc_day_number(a.day)
+        data = json.loads((out_dir / f"{epoch}.json").read_text())
+        path = chain.write_day_leaves(out_dir, epoch, chain.day_leaves(store, epoch), data["dataset_root"])
+        print(f"saved {path}")
     elif a.chain_cmd == "attest":
         rpc, ver, key = _need("XLAYER_RPC", "OKRAWL_VERIFIER", "OKRAWL_OPERATOR_KEY")
         data = json.loads((out_dir / f"{chain.utc_day_number(a.day)}.json").read_text())

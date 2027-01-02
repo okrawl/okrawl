@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Verify · OKrawl</title>
+<meta name="description" content="Check whether a page is in the OKrawl dataset and prove it against the day's root on X Layer. Then try post-quantum signing yourself.">
+<meta property="og:title" content="Verify OKrawl">
+<meta property="og:description" content="Paste a page address: see if OKrawl kept it, and check the proof on X Layer yourself.">
+<meta name="okrawl-api" content="">
+<meta name="okrawl-chain-id" content="196">
+<meta name="okrawl-rpc" content="https://rpc.xlayer.tech">
+<meta name="okrawl-explorer" content="https://web3.okx.com/explorer/x-layer/evm">
+<meta name="okrawl-distributor" content="0xb5323DF0F77Ab616ba794e3be460743257233E78">
+<meta name="okrawl-verifier" content="0x05732Dbe81Bc649451E928b414CC0BA4Df9F03f2">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<style>
+@font-face{font-family:"Space Grotesk";font-weight:400;font-display:swap;src:url(fonts/space-grotesk-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-display:swap;src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2")}
+:root{
+  --black:#000;--white:#fff;--grey-1:#1C1C1C;--grey-2:#3A3A3A;--grey-3:#8E8E8E;--grey-4:#C4C4C4;--panel:#0A0A0A;
+  --pad:clamp(16px,4vw,56px);--mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{background:var(--black);color:var(--white)}
+body{margin:0;background:var(--black);font-family:"Space Grotesk",system-ui,sans-serif;font-size:16px;line-height:1.5}
+a{color:var(--white);text-underline-offset:3px}
+a:hover{color:var(--grey-4)}
+:focus-visible{outline:2px solid var(--white);outline-offset:3px}
+h1,h2,h3{margin:0;font-weight:700;letter-spacing:-0.02em}
+[hidden]{display:none!important}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left))}
+.top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--grey-1)}
+.brand{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700;letter-spacing:-0.02em;text-decoration:none;color:var(--white)}
+.brand .rest{color:var(--grey-3)}
+.top .meta{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap;align-items:center;color:var(--grey-3);font-size:15px}
+
+.head{padding:32px 0 8px}
+.head h1{font-size:clamp(34px,6vw,56px);line-height:1}
+.head p{color:var(--grey-3);margin:12px 0 0;max-width:62ch}
+section.part{padding:28px 0 8px}
+section.part + section.part{border-top:1px solid var(--grey-1);margin-top:36px}
+.part h2{font-size:clamp(24px,4vw,32px)}
+.part > p{color:var(--grey-3);max-width:64ch;margin:8px 0 18px}
+
+form.look{display:flex;gap:8px}
+input[type=url],input[type=text],textarea{min-width:0;border:1px solid var(--grey-2);background:var(--black);color:var(--white);font:inherit;font-size:16px}
+input[type=url]{flex:1;height:50px;padding:0 18px;border-radius:999px}
+input:focus,textarea:focus{outline:none;border-color:var(--white)}
+::placeholder{color:var(--grey-3)}
+.btn{height:50px;padding:0 24px;border-radius:999px;border:0;background:var(--white);color:var(--black);font-weight:500;flex:none}
+.btn:hover:not(:disabled){background:var(--grey-4)}
+.btn:disabled{background:var(--grey-2);color:var(--grey-3);cursor:default}
+.btn.ghost{background:transparent;color:var(--white);border:1px solid var(--grey-2)}
+.btn.ghost:hover:not(:disabled){border-color:var(--white);background:transparent}
+.btn.small{height:38px;padding:0 16px;font-size:14px}
+.hint{font-size:14px;color:var(--grey-3);margin:10px 0 0}
+
+.result{margin-top:22px;border:1px solid var(--grey-2);border-radius:16px;background:var(--panel);overflow:hidden}
+.rhead{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--grey-1);flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;border-radius:999px;font-size:14px;font-weight:500;border:1px solid var(--grey-2);flex:none}
+.badge.yes{background:var(--white);color:var(--black);border-color:var(--white)}
+.rhead .u{min-width:0;color:var(--grey-3);font-size:14px;overflow-wrap:anywhere}
+.rbody{padding:6px 18px 18px}
+.part-item + .part-item{border-top:1px solid var(--grey-1);margin-top:10px;padding-top:6px}
+.ptitle{font-weight:500;font-size:18px;margin:12px 0 4px;overflow-wrap:anywhere}
+dl.kv{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px 16px;margin:12px 0 0;font-size:15px}
+dl.kv dt{color:var(--grey-3)}
+dl.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.mono{font-family:var(--mono);font-size:13px;overflow-wrap:anywhere}
+.checks{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.check{border:1px solid var(--grey-1);border-radius:12px;padding:12px 14px;display:grid;grid-template-columns:28px minmax(0,1fr);gap:4px 10px;align-items:start}
+.check .ic{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:14px;font-weight:700;border:1px solid var(--grey-2);color:var(--grey-3)}
+.check.ok .ic{background:var(--white);color:var(--black);border-color:var(--white)}
+.check.bad .ic{border-color:var(--white);color:var(--white)}
+.check b{font-weight:500}
+.check .d{grid-column:2;color:var(--grey-3);font-size:14px}
+.check .d a{color:var(--grey-4)}
+.check .act{grid-column:2;margin-top:6px;display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+details{grid-column:2;font-size:13px;color:var(--grey-3);margin-top:4px}
+details summary{cursor:pointer;color:var(--grey-4)}
+details ol{margin:6px 0 0;padding-left:20px}
+.note{color:var(--grey-3);font-size:14px;margin:14px 0 0;max-width:66ch}
+.plain{padding:6px 0 0;color:var(--grey-4)}
+
+/* part 2 */
+.steps{display:flex;flex-direction:column;gap:14px}
+.step{border:1px solid var(--grey-2);border-radius:16px;padding:16px 18px;background:var(--panel)}
+.step h3{font-size:17px;font-weight:500;margin-bottom:6px;display:flex;gap:10px;align-items:center}
+.step h3 .n{width:24px;height:24px;border-radius:50%;border:1px solid var(--grey-2);display:grid;place-items:center;font-size:13px;color:var(--grey-3);flex:none}
+.step p{margin:0 0 10px;color:var(--grey-3);font-size:15px}
+textarea{width:100%;min-height:76px;padding:12px 14px;border-radius:12px;resize:vertical;line-height:1.4}
+.out{margin-top:10px;font-size:14px;color:var(--grey-4)}
+.verdict{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border-radius:999px;font-weight:700;font-size:15px}
+.verdict.ok{background:var(--white);color:var(--black)}
+.verdict.bad{border:1px solid var(--white);color:var(--white)}
+#ver-out p{margin:10px 0 0}
+.sizes{margin:16px 0 0;font-size:15px;color:var(--grey-4);max-width:66ch}
+.sizes b{color:var(--white);font-weight:500}
+
+footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:40px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
+@media (max-width:560px){
+  .top{padding:16px 0}
+  .brand{font-size:22px}
+  .top .meta{gap:14px;font-size:14px}
+  .head{padding:20px 0 4px}
+  form.look{flex-direction:column}
+  input[type=url]{flex:none;width:100%}
+  .btn{width:100%}
+  .btn.small{width:auto}
+  dl.kv{grid-template-columns:1fr;gap:2px}
+  dl.kv dd{margin-bottom:8px}
+  .rbody{padding:4px 14px 14px}
+  .rhead{padding:14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="OKrawl home">
+      <svg width="40" height="36" viewBox="6 23 108 96" aria-hidden="true"><use href="#bot"/></svg>
+      <span>OK<span class="rest">rawl</span></span>
+    </a>
+    <div class="meta">
+      <a href="bots.html" style="color:var(--white)">Run a crawler</a>
+      <a href="verify" aria-current="page">Verify</a>
+      <a href="/">Live map</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="head">
+      <h1>Verify</h1>
+      <p>Don't take our word for it. Check whether a page is in the OKrawl dataset, and check the proof on X Layer yourself.</p>
+    </div>
+
+    <section class="part" aria-labelledby="p1-h">
+      <h2 id="p1-h">Proof of crawl</h2>
+      <p>Paste the address of any web page. You'll see whether our crawlers kept it, which crawler read it and when, and the proof that its hash is in that day's root on X Layer.</p>
+      <form class="look" id="look" autocomplete="off">
+        <input type="url" id="url" name="url" inputmode="url" placeholder="https://ethereum.org/en/developers/docs/" aria-label="Page address" required>
+        <button class="btn" id="go" type="submit">Check</button>
+      </form>
+      <p class="hint">Or start from a crawler: every crawler's page lists what it kept lately, each with a Verify link. See the <a href="/#board-h">crawlers</a>.</p>
+      <div id="result" aria-live="polite"></div>
+    </section>
+
+    <section class="part" aria-labelledby="p2-h">
+      <h2 id="p2-h">Try post-quantum signing yourself</h2>
+      <p>OKrawl signs every crawler's daily work with ML-DSA-65, a signature designed to stay safe against quantum computers, and X Layer can check it on chain. Try it: no wallet, no gas. Your private key never leaves this page.</p>
+      <div class="steps">
+        <div class="step">
+          <h3><span class="n">1</span>Create a key</h3>
+          <p>A new ML-DSA-65 key pair, made in your browser. It is forgotten when you leave the page.</p>
+          <button class="btn small" id="keygen" type="button">Create key</button>
+          <div class="out" id="key-out" hidden></div>
+        </div>
+        <div class="step">
+          <h3><span class="n">2</span>Sign a message</h3>
+          <textarea id="msg" maxlength="500" aria-label="Message to sign">Crawled in public. Signed quantum-safe.</textarea>
+          <p style="margin-top:8px">Your browser hashes the message (keccak-256) and signs the 32-byte hash, the same way OKrawl signs a day's contribution.</p>
+          <button class="btn small" id="sign" type="button" disabled>Sign</button>
+          <div class="out" id="sig-out" hidden></div>
+        </div>
+        <div class="step">
+          <h3><span class="n">3</span>Verify on X Layer</h3>
+          <p>A read-only call to OKrawl's ContributionVerifier contract, which asks X Layer's built-in ML-DSA-65 checker. Nothing is sent as a transaction.</p>
+          <button class="btn small" id="verify" type="button" disabled>Verify on X Layer</button>
+          <div class="out" id="ver-out" aria-live="polite"></div>
+        </div>
+      </div>
+      <p class="sizes">Size check: a normal wallet signature is <b>65 bytes</b>. An ML-DSA-65 signature is <b>3,309 bytes</b>, with a <b>1,952-byte</b> public key. Post-quantum signatures are built on lattice problems that quantum computers are not known to break, and those need much larger keys and signatures.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>OKrawl</span>
+    <a href="https://x.com/okrawl" rel="noopener">X: @okrawl</a>
+    <a href="https://huggingface.co/okrawl" rel="noopener">Hugging Face</a>
+    <a href="https://github.com/okrawl/okrawl" rel="noopener">GitHub</a>
+    <a href="/">Live map</a>
+  </footer>
+</div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="bot">
+      <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 38 54 L 24 42 L 18 48"/><path d="M 36 66 L 18 64 L 12 72"/><path d="M 40 78 L 28 90 L 30 100"/>
+        <path d="M 82 54 L 96 42 L 102 48"/><path d="M 84 66 L 102 64 L 108 72"/><path d="M 80 78 L 92 90 L 90 100"/>
+      </g>
+      <circle cx="60" cy="64" r="25" fill="#fff"/><circle cx="60" cy="60" r="11" fill="#000"/><circle cx="64" cy="57" r="4.5" fill="#fff"/>
+    </g>
+  </defs>
+</svg>
+
+<script src="vendor/ethers-6.13.4.umd.min.js"></script>
+<script type="module">
+const meta = (n) => document.querySelector(`meta[name="okrawl-${n}"]`)?.content || "";
+const CFG = { api: meta("api"), rpc: meta("rpc"), chainId: Number(meta("chain-id")), explorer: meta("explorer"),
+              distributor: meta("distributor"), verifier: meta("verifier") };
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const fmt = (n) => Number(n).toLocaleString("en-US");
+const utc = (ts) => new Date(ts * 1000).toISOString().replace("T", " ").slice(0, 16) + " UTC";
+const txLink = (h, text) => { const a = el("a", null, text || short(h)); a.href = CFG.explorer + "/tx/" + h; a.target = "_blank"; a.rel = "noopener"; return a; };
+const addrLink = (h, text) => { const a = el("a", null, text || short(h)); a.href = CFG.explorer + "/address/" + h; a.target = "_blank"; a.rel = "noopener"; return a; };
+const short = (h) => h && h.length > 20 ? h.slice(0, 10) + "…" + h.slice(-8) : h;
+const hex0x = (h) => h.startsWith("0x") ? h : "0x" + h;
+
+let provider = null;
+function chain() {
+  if (!provider) provider = new ethers.JsonRpcProvider(CFG.rpc, CFG.chainId, { staticNetwork: true });
+  return provider;
+}
+const distributor = () => new ethers.Contract(CFG.distributor, [
+  "function epochs(uint64) view returns (bytes32 rewardsRoot, bytes32 datasetRoot, uint128 total, uint128 claimed, uint64 postedAt, bool closed)"], chain());
+const verifier = () => new ethers.Contract(CFG.verifier, [
+  "function verifyMLDSA65(bytes publicKey, bytes signature, bytes32 message) view returns (bool)",
+  "function contributionMessage(uint64 epoch, uint256 crawlerId, uint256 tokens, uint256 docs, bytes32 datasetRoot) view returns (bytes32)"], chain());
+const GAS = { gasLimit: 3_000_000 };   // the check itself costs ~9,000 gas, but 5 KB of input needs room
+
+// ------------------------------------------------------------ part 1: proof of crawl
+
+function checkRow(title, detail) {
+  const c = el("div", "check");
+  const ic = el("span", "ic", "…"); ic.setAttribute("aria-hidden", "true");
+  const b = el("b", null, title);
+  c.append(ic, b);
+  const d = el("div", "d"); if (detail) d.append(...[].concat(detail)); c.append(d);
+  const set = (state, text) => { c.className = "check " + state; ic.textContent = state === "ok" ? "✓" : state === "bad" ? "✗" : "…"; if (text != null) b.textContent = text; };
+  return { c, d, set };
+}
+
+function merkleRoot(leaf, path) {   // sha256(left || right) up the tree, as the daily root is built
+  let h = hex0x(leaf);
+  for (const s of path) h = ethers.sha256(s.side === "right" ? ethers.concat([h, hex0x(s.hash)]) : ethers.concat([hex0x(s.hash), h]));
+  return h;
+}
+
+async function proveDay(part, box) {
+  const day = part.day;
+  const checks = el("div", "checks"); box.append(checks);
+  // 1) Merkle proof against the root on X Layer
+  const m = checkRow("Checking the Merkle proof against X Layer…");
+  checks.append(m.c);
+  if (!day.proof) {
+    m.set("bad", "No proof available for this day"); m.d.textContent = "The list of that day's page hashes is not on this server.";
+  } else {
+    const computed = merkleRoot(day.proof.leaf, day.proof.path);
+    const det = document.createElement("details");
+    det.append(el("summary", null, `The proof: ${day.proof.path.length} steps from this page's hash (page ${fmt(day.proof.index + 1)} of ${fmt(day.proof.leaves)} that day) to the root`));
+    const ol = el("ol"); for (const s of day.proof.path) { const li = el("li", "mono", `${s.side === "right" ? "right" : "left"}: ${s.hash}`); ol.append(li); }
+    det.append(ol, el("div", "mono", "Root from the proof: " + computed));
+    try {
+      const onchain = (await distributor().epochs(day.epoch)).datasetRoot;
+      if (onchain.toLowerCase() === computed.toLowerCase()) {
+        m.set("ok", "In that day's root on X Layer");
+        m.d.append("The page's hash leads to the dataset root that OKrawl posted for " + day.date + ". ",
+                   txLink(day.posted_tx, "Posting transaction"), " · ", addrLink(CFG.distributor, "RewardDistributor contract"));
+      } else {
+        m.set("bad", "Does not match the root on X Layer");
+        m.d.append("Root on X Layer: ", el("span", "mono", onchain));
+      }
+    } catch (e) {
+      m.set("", "Could not reach X Layer"); m.d.textContent = "The check runs from your browser. Try again in a moment.";
+    }
+    m.c.append(det);
+  }
+  // 2) the crawler's ML-DSA-65 signature for the day
+  if (part.crawler.team) {
+    const t = checkRow("Team crawler: no daily signature");
+    t.set("", null); t.d.textContent = "Team crawlers earn no rewards, so their days are not signed. The page is still in the day's root above.";
+    checks.append(t.c);
+  } else if (day.signature) {
+    const sg = day.signature;
+    const s = checkRow(`${part.crawler.name}'s signed contribution for ${day.date}`);
+    s.set("", null);
+    s.d.append(`${fmt(sg.docs)} documents, ${fmt(sg.tokens)} tokens, signed with ML-DSA-65. `);
+    if (sg.attest_tx) s.d.append("Checked on chain in ", txLink(sg.attest_tx, "this transaction"), ".");
+    const det = document.createElement("details");
+    det.append(el("summary", null, "Signature details"),
+      el("div", "mono", "Public key hash (keccak-256, registered on chain): " + sg.key_hash),
+      el("div", "mono", "Signed message: " + sg.message),
+      el("div", "mono", `Signature: ${(sg.signature.length - 2) / 2} bytes, sha-256 ${sg.signature_sha256}`));
+    const act = el("div", "act");
+    const btn = el("button", "btn small ghost", "Check it on X Layer now"); btn.type = "button";
+    const res = el("span");
+    btn.onclick = async () => {
+      btn.disabled = true; res.textContent = "Asking X Layer…";
+      try {
+        const v = verifier();
+        const onchain = (await distributor().epochs(day.epoch)).datasetRoot;
+        const msg = await v.contributionMessage(day.epoch, sg.crawler_id, sg.tokens, sg.docs, onchain);
+        const same = msg.toLowerCase() === sg.message.toLowerCase();
+        const ok = same && await v.verifyMLDSA65(sg.public_key, sg.signature, msg, GAS);
+        s.set(ok ? "ok" : "bad", ok ? "Signature valid on X Layer" : "Signature not valid");
+        res.textContent = ok ? "X Layer's ML-DSA-65 checker says the signature is valid for this day's root." :
+          same ? "The checker says the signature is not valid." : "The signed message does not match this day's root.";
+      } catch (e) { res.textContent = "Could not reach X Layer. Try again."; }
+      btn.disabled = false;
+    };
+    act.append(btn, res);
+    s.c.append(act, det);
+    checks.append(s.c);
+  }
+}
+
+function dayLine(day) {
+  switch (day.state) {
+    case "posted": return `Counted for ${day.date} (day ${day.epoch}). That day's root is on X Layer.`;
+    case "today": return `Read today (${day.date}). Today's root goes on X Layer after 00:00 UTC, so the proof is ready tomorrow.`;
+    case "before_rewards": return `Read on ${day.date}, before daily roots went on X Layer. It is part of the genesis record, with no day root on chain to prove it against.`;
+    default: return `Counted for ${day.date}. That day's root has not been posted on X Layer.`;
+  }
+}
+
+function crawlerCell(cr) {
+  if (!cr || !cr.name) return document.createTextNode("A crawler not shown on the site");
+  const a = el("a", null, cr.name); a.href = "crawler.html?id=" + encodeURIComponent(cr.page_id);
+  return cr.team ? [a, " (team crawler)"] : [a, ` (#${cr.chain_id})`];
+}
+
+function renderPart(p, removed) {
+  const box = el("div", "part-item");
+  box.append(el("div", "ptitle", p.title || p.url));
+  const dl = el("dl", "kv");
+  const row = (k, v) => { const dt = el("dt", null, k), dd = el("dd"); dd.append(...[].concat(v)); dl.append(dt, dd); };
+  const link = el("a", null, p.url); link.href = p.url.replace(/#part-\d+$/, ""); link.rel = "nofollow noopener"; link.target = "_blank";
+  row("Page", link);
+  row("Read by", crawlerCell(p.crawler));
+  row("Read at", utc(p.read_at));
+  row("Tokens", fmt(p.tokens));
+  row("Content hash", el("span", "mono", p.sha256));
+  if (removed) row("Removed", `${p.reason} (${utc(p.removed_at).slice(0, 10)})`);
+  box.append(dl, el("p", "plain", dayLine(p.day)));
+  return box;
+}
+
+const STATUS = {
+  kept: ["✓ In the dataset", true], removed: ["Kept, then removed", false], rejected: ["Read, not kept", false],
+  queued: ["Waiting in the queue", false], never: ["Not crawled", false],
+};
+
+async function lookup(url) {
+  const out = $("result"); out.replaceChildren();
+  $("go").disabled = true;
+  try {
+    const r = await fetch(CFG.api + "/api/verify?url=" + encodeURIComponent(url));
+    const data = await r.json().catch(() => ({}));
+    if (r.status === 429) { out.append(el("p", "note", `That's a lot of lookups. Please wait ${data.retry_after || 60} seconds and try again.`)); return; }
+    if (!r.ok) throw new Error();
+    if (data.status === "invalid") { out.append(el("p", "note", data.message)); return; }
+    const card = el("div", "result");
+    const head = el("div", "rhead");
+    const [label, yes] = STATUS[data.status] || ["Unknown", false];
+    head.append(el("span", "badge" + (yes ? " yes" : ""), label), el("span", "u", data.url));
+    const body = el("div", "rbody");
+    card.append(head, body);
+    if (data.status === "kept" || data.status === "removed") {
+      if (data.parts.length > 1) body.append(el("p", "plain", `This page was long, so it was kept as ${data.parts.length} parts. Each has its own hash and proof.`));
+      for (const p of data.parts) {
+        const box = renderPart(p, data.status === "removed");
+        body.append(box);
+        if (p.day.state === "posted") proveDay(p, box);
+      }
+      body.append(el("p", "note", "What this proves: OKrawl committed this page's hash to X Layer in that day's root. The hash is of the cleaned text we kept, so it will not match a hash of the raw page. To respect copyright we show the title, address, hash and counts, never the text."));
+    } else if (data.status === "rejected") {
+      body.append(el("p", "plain", data.reason), ...(data.read_at ? [el("p", "note", "Read on " + utc(data.read_at) + ".")] : []));
+    } else if (data.status === "queued") {
+      body.append(el("p", "plain", "Our crawlers found this page and will read it when its turn comes. Check again later."));
+    } else {
+      body.append(el("p", "plain", "Our crawlers have not read this page. They follow links from crypto sites they already kept, so it may be reached later."));
+    }
+    out.append(card);
+  } catch {
+    out.append(el("p", "note", "The lookup is unavailable right now. Please try again in a minute."));
+  } finally {
+    $("go").disabled = false;
+  }
+}
+
+$("look").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const url = $("url").value.trim();
+  if (!url) return;
+  history.replaceState(null, "", "?url=" + encodeURIComponent(url));
+  lookup(url);
+});
+const start = new URLSearchParams(location.search).get("url");
+if (start) { $("url").value = start; lookup(start); }
+
+// ------------------------------------------------------------ part 2: sign and verify yourself
+
+let mldsa = null, keys = null, signed = null;   // the key lives only in this page's memory
+const hashMsg = () => ethers.keccak256(ethers.toUtf8Bytes($("msg").value));
+
+$("keygen").onclick = async () => {
+  $("keygen").disabled = true;
+  try {
+    mldsa ||= (await import("./vendor/noble-post-quantum-0.8.0/ml-dsa65.min.mjs")).ml_dsa65;
+    keys = mldsa.keygen();
+    signed = null;
+    const o = $("key-out"); o.hidden = false;
+    o.textContent = `Key created. Public key: ${fmt(keys.publicKey.length)} bytes (${short(ethers.hexlify(keys.publicKey))}). Private key: ${fmt(keys.secretKey.length)} bytes, kept in this page only.`;
+    $("keygen").textContent = "Create a new key";
+    $("sign").disabled = false; $("verify").disabled = true;
+    $("sig-out").hidden = true; $("ver-out").replaceChildren();
+  } catch (e) {
+    $("key-out").hidden = false; $("key-out").textContent = "This browser could not create the key. Try a recent Chrome, Safari, Firefox or Edge.";
+  }
+  $("keygen").disabled = false;
+};
+
+$("sign").onclick = () => {
+  if (!keys) return;
+  const h = hashMsg();
+  signed = { sig: mldsa.sign(ethers.getBytes(h), keys.secretKey), text: $("msg").value };
+  const o = $("sig-out"); o.hidden = false;
+  o.textContent = `Signed. Signature: ${fmt(signed.sig.length)} bytes (${short(ethers.hexlify(signed.sig))}).`;
+  $("verify").disabled = false;
+  $("ver-out").replaceChildren();
+};
+
+$("verify").onclick = async () => {
+  if (!signed) return;
+  const out = $("ver-out"); out.replaceChildren(el("span", null, "Asking X Layer…"));
+  $("verify").disabled = true;
+  try {
+    const ok = await verifier().verifyMLDSA65(keys.publicKey, signed.sig, hashMsg(), GAS);
+    const changed = $("msg").value !== signed.text;
+    out.replaceChildren(el("span", "verdict " + (ok ? "ok" : "bad"), ok ? "✓ Valid" : "✗ Invalid"),
+      el("p", null, ok ? "X Layer checked the signature against your message. Now change one letter of the message and verify again."
+                       : changed ? "The message is not the one you signed, so the signature no longer fits it. Change it back, or sign again."
+                                 : "The checker says the signature does not fit this key and message."));
+  } catch {
+    out.replaceChildren(el("span", null, "Could not reach X Layer. Try again in a moment."));
+  }
+  $("verify").disabled = false;
+};
+</script>
+</body>
+</html>

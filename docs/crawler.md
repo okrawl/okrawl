@@ -95,6 +95,14 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
 - API: `/api/stats`, `/api/events?after=<id>&limit=<n>`, `/api/graph`, `/api/crawlers/<id>`,
   `/api/owner/<address>`, `/api/claims/<address>`, and `/api/stream` for live updates (Server-Sent Events).
 - `crawler.html?id=<id>` is each crawler's page: pages read and kept, sites opened, top sources, uptime and rewards.
+  Each recently kept page has a Verify link.
+- `verify?url=<page>` (okrawl.fun/verify) answers whether a page is in the dataset, from `/api/verify?url=<page>`
+  (at most 30 lookups a minute per visitor): kept (which crawler, when, tokens, content hash, the day it counted for),
+  kept then removed (and why), read but not kept (why), waiting in the queue, or never read. For a day whose root is
+  on X Layer it returns the Merkle path from the page's hash to that root and the crawler's ML-DSA-65 signature for
+  the day; the visitor's browser reads the root from RewardDistributor and checks the signature with
+  ContributionVerifier's read-only `verifyMLDSA65`. Never the crawled text. The page also lets anyone make an
+  ML-DSA-65 key in the browser, sign a message and check it on X Layer the same way (no wallet, no gas).
 - Rewards shown on the site are all-time totals in OKB: the sum of every posted day in `<data-dir>/rewards/*.json`
   (a day counts once `crawler chain daily` or `chain post` has put it on chain and written `posted_tx` into the file).
   Claiming does not lower them. With `OKRAWL_REGISTRY` set, files made for another registry (e.g. a testnet
@@ -180,7 +188,12 @@ Starting crawlers (token burn) and daily OKB rewards: [contracts/README.md](../c
 python -m crawler chain sync        # add crawlers started on chain
 python -m crawler chain keys        # create an ML-DSA-65 key per crawler and write its hash on chain
 python -m crawler chain daily       # compute and post yesterday's rewards (runs nightly on the server)
+python -m crawler chain leaves --day 2027-01-01   # save a posted day's document hashes (done by `daily` itself)
 ```
+
+Each day's document hashes are saved in `<data-dir>/rewards/leaves/<epoch>.json`, checked against the day's dataset
+root first. okrawl.fun/verify builds its proofs from them, so a page stays provable even if a later quality pass
+takes documents of that day out of the dataset.
 
 ## Known limits
 
