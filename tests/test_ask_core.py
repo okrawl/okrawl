@@ -20,6 +20,11 @@ const out = {
   cut: input.cut.map(c.cutAnswer),
   examples: c.EXAMPLES.map(q => (c.guard(q) || {}).kind || null),
   prompt: c.buildPrompt("What is a DEX?").prompt,
+  named: [c.guard("What is a seed phrase?", {name: "OKrawl-1.1", params: "42M"}).note,
+          c.guard("Will ETH go up tomorrow?", {name: "OKrawl-1.1", params: "42M"}).note,
+          c.answerFootnote({name: "OKrawl-2", params: "350M"}),
+          c.disclaimer({name: "OKrawl-1.1", params: "42M", next: "OKrawl-2"}),
+          c.SAFETY_NOTE, c.ANSWER_FOOTNOTE, c.disclaimer()],
 };
 console.log(JSON.stringify(out));
 """
@@ -70,3 +75,18 @@ def test_clean_hides_links_addresses_hex_and_profanity():
     assert out["clean"][1] == "Send to [address] today"
     assert out["clean"][2] == "hash [hex] ok"
     assert out["clean"][3] == "this is *** and *** bad, but Scunthorpe and class are fine"
+
+
+def test_model_name_and_size_come_from_the_model_settings():
+    out = run(questions=[], prefixes=[], clean=[], cut=[])
+    safety, price, foot, disc, default_safety, default_foot, default_disc = out["named"]
+    assert safety.startswith("OKrawl-1.1 is too small to give safety advice.")
+    assert price.startswith("OKrawl-1.1 does not predict prices.")
+    assert foot == "Written by a 350M model. Often wrong."
+    assert disc == "OKrawl-1.1 is a tiny 42M model trained only on what our crawlers read. It makes things up. OKrawl-2 will be bigger."
+    # without settings the page keeps the approved wording for OKrawl-1
+    assert default_safety == ("OKrawl-1 is too small to give safety advice. Never share your seed phrase or private key "
+                              "with anyone, including any AI.")
+    assert default_foot == "Written by a 42M model. Often wrong."
+    assert default_disc == ("OKrawl-1 is a tiny 42M model trained only on what our crawlers read. It makes things up. "
+                            "OKrawl-2 will be bigger.")

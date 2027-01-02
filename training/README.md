@@ -120,8 +120,11 @@ cd web/models/okrawl-1-q4 && for f in model.onnx tokenizer.json; do gzip -9 -k -
 ```
 
 `web/models/` is not committed (the weights are on Hugging Face); it is copied to the server with the rest of the
-site, and Caddy sends the `.br`/`.gz` copies. A new model goes in a new folder (e.g. `okrawl-1.1-q4`) and
-`MODEL.base` in `web/ask-worker.js` points to it, because files under `/models/` are cached for a year.
+site, and Caddy sends the `.br`/`.gz` copies. A new model goes in a new folder (e.g. `okrawl-1.1-q4`), because
+files under `/models/` are cached for a year. `web/ask-model.json` says which model the page runs: its folder
+(`path`), name, size, training tokens, download size and model card link. The page reads it on every visit, so
+changing this one file switches the model and its name and size everywhere on the page (title, note above the
+chat, answers, safety and price notes, share image).
 The page's prompt, sampling settings, safety and price guards and output clean-up are in `web/ask-core.js`.
 
 ## About the test

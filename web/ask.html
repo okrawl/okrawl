@@ -2,11 +2,11 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Ask OKrawl-1 · OKrawl</title>
-<meta name="description" content="Ask OKrawl-1, a tiny 42M language model trained from scratch on crypto text our crawlers read. It runs entirely in your browser.">
-<meta property="og:title" content="Ask OKrawl-1">
-<meta property="og:description" content="A tiny 42M model trained from scratch on what our crawlers read. It runs in your browser. It makes things up.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Ask OKrawl · OKrawl</title>
+<meta name="description" content="Ask OKrawl, a tiny language model trained from scratch on crypto text our crawlers read. It runs entirely in your browser.">
+<meta property="og:title" content="Ask OKrawl">
+<meta property="og:description" content="A tiny model trained from scratch on what our crawlers read. It runs in your browser. It makes things up.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon-180.png">
 <link rel="modulepreload" href="ask-core.js">
@@ -15,7 +15,7 @@
 @font-face{font-family:"Space Grotesk";font-weight:500;font-display:swap;src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
 @font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2")}
 :root{
-  --black:#000;--white:#fff;--grey-1:#1C1C1C;--grey-2:#3A3A3A;--grey-3:#8E8E8E;--grey-4:#C4C4C4;
+  --black:#000;--white:#fff;--grey-1:#1C1C1C;--grey-2:#3A3A3A;--grey-3:#8E8E8E;--grey-4:#C4C4C4;--panel:#0A0A0A;
   --pad:clamp(16px,4vw,56px);
 }
 *{box-sizing:border-box}
@@ -26,59 +26,91 @@ a:hover{color:var(--grey-4)}
 :focus-visible{outline:2px solid var(--white);outline-offset:3px}
 h1,h2{margin:0;font-weight:700;letter-spacing:-0.02em}
 [hidden]{display:none!important}
-.wrap{max-width:860px;margin:0 auto;padding:0 var(--pad)}
+button{font:inherit;cursor:pointer}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(var(--pad),env(safe-area-inset-right)) 0 max(var(--pad),env(safe-area-inset-left))}
 .top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--grey-1)}
 .brand{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700;letter-spacing:-0.02em;text-decoration:none;color:var(--white)}
 .brand .rest{color:var(--grey-3)}
 .top .meta{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap;align-items:center;color:var(--grey-3);font-size:15px}
 
-.head{padding:40px 0 22px}
-.head h1{font-size:clamp(40px,7vw,72px);line-height:1}
-.head p{color:var(--grey-3);margin:14px 0 0;max-width:60ch}
-.note{border:1px solid var(--grey-2);border-radius:12px;padding:14px 18px;margin:0 0 18px;color:var(--grey-4);font-size:15px}
-.note b{color:var(--white);font-weight:500}
+.head{padding:32px 0 18px}
+.head h1{font-size:clamp(34px,6vw,56px);line-height:1}
+.head p{color:var(--grey-3);margin:12px 0 0;max-width:60ch}
+.note{border:1px solid var(--grey-2);border-radius:12px;padding:12px 16px;margin:0 0 14px;font-size:15px;font-weight:500}
 
-form{display:flex;gap:10px}
-input[type=text]{flex:1;min-width:0;height:52px;padding:0 18px;border-radius:999px;border:1px solid var(--grey-2);background:var(--black);color:var(--white);font:inherit;font-size:17px}
+/* ---- chat panel ---- */
+.panel{display:flex;flex-direction:column;height:min(680px,calc(100svh - 150px));min-height:460px;
+  border:1px solid var(--grey-2);border-radius:20px;background:var(--panel);overflow:hidden}
+.ph{display:flex;align-items:center;gap:10px;padding:12px 14px 12px 16px;border-bottom:1px solid var(--grey-1);flex:none}
+.ph .mark{width:34px;height:34px;border-radius:50%;background:var(--grey-1);display:grid;place-items:center;flex:none}
+.ph .who{display:flex;flex-direction:column;line-height:1.2;min-width:0}
+.ph .who b{font-weight:500;font-size:15px}
+.ph .who span{font-size:12px;color:var(--grey-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ph .who .live{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--white);margin-right:6px;vertical-align:1px}
+.ph .who .off{background:var(--grey-2)}
+.clear{margin-left:auto;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--grey-4);font-size:13px;flex:none}
+.clear:hover:not(:disabled){border-color:var(--white);color:var(--white)}
+.clear:disabled{opacity:.4;cursor:default}
+
+.log{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:18px 16px 8px;display:flex;flex-direction:column;gap:14px;scroll-padding-bottom:8px}
+.log::before{content:"";flex:1 1 auto}  /* few messages sit at the bottom, like a messaging app */
+.log.is-empty::before{display:none}
+.empty{margin:auto;text-align:center;color:var(--grey-3);font-size:15px;max-width:34ch;padding:20px 0}
+.empty svg{display:block;margin:0 auto 12px;opacity:.9}
+.msg{display:flex;gap:10px;max-width:100%}
+.msg.me{justify-content:flex-end}
+.bubble{padding:10px 14px;border-radius:18px;overflow-wrap:anywhere;font-size:16px;line-height:1.45}
+.me .bubble{background:var(--white);color:var(--black);border-bottom-right-radius:6px;max-width:min(78%,520px);font-weight:500}
+.bot .av{width:30px;height:30px;border-radius:50%;background:var(--grey-1);display:grid;place-items:center;flex:none;margin-top:20px}
+.bot .body{min-width:0;max-width:min(86%,580px);display:flex;flex-direction:column;gap:4px;align-items:flex-start}
+.bot .name{font-size:12px;color:var(--grey-3);padding-left:4px}
+.bot .bubble{background:var(--grey-1);color:var(--white);border-bottom-left-radius:6px}
+.bot .bubble.guard{background:transparent;border:1px solid var(--grey-2)}
+.bot .foot{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--grey-3);padding-left:4px}
+.share{height:28px;padding:0 12px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--white);font-size:12px}
+.share:hover{border-color:var(--white)}
+.dots{display:inline-flex;gap:5px;padding:4px 0;vertical-align:middle}
+.dots i{width:7px;height:7px;border-radius:50%;background:var(--grey-3);animation:dot 1.2s infinite ease-in-out}
+.dots i:nth-child(2){animation-delay:.15s}.dots i:nth-child(3){animation-delay:.3s}
+@keyframes dot{0%,60%,100%{opacity:.35;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+.sys{align-self:center;text-align:center;font-size:13px;color:var(--grey-3);max-width:46ch}
+.sys.err{color:var(--white);border:1px solid var(--white);border-radius:12px;padding:10px 14px;max-width:none}
+.meter{height:3px;background:var(--grey-1);border-radius:2px;overflow:hidden;margin-top:8px;width:min(260px,70vw)}
+.meter i{display:block;height:100%;width:0;background:var(--white);transition:width .2s}
+
+.compose{flex:none;border-top:1px solid var(--grey-1);padding:10px 12px calc(12px + env(safe-area-inset-bottom,0px));background:var(--panel)}
+.examples{display:flex;gap:8px;margin:0 0 10px;padding:0 2px 2px;list-style:none;overflow-x:auto;scrollbar-width:none}
+.examples::-webkit-scrollbar{display:none}
+.examples li{flex:none}
+.examples button{height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--grey-4);font-size:13px;white-space:nowrap}
+.examples button:hover:not(:disabled){border-color:var(--white);color:var(--white)}
+.examples button:disabled{opacity:.45;cursor:default}
+form{display:flex;gap:8px;align-items:center}
+input[type=text]{flex:1;min-width:0;height:48px;padding:0 18px;border-radius:999px;border:1px solid var(--grey-2);background:var(--black);color:var(--white);font:inherit;font-size:16px}
 input[type=text]:focus{outline:none;border-color:var(--white)}
 input[type=text]::placeholder{color:var(--grey-3)}
-button{font:inherit;cursor:pointer}
-.ask{height:52px;padding:0 26px;border-radius:999px;border:0;background:var(--white);color:var(--black);font-weight:500;flex:none}
-.ask:hover{background:var(--grey-4)}
-.ask:disabled{background:var(--grey-2);color:var(--grey-3);cursor:default}
-.examples{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
-.examples button{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--grey-4);font-size:14px}
-.examples button:hover{border-color:var(--white);color:var(--white)}
-.examples button:disabled{opacity:.5;cursor:default}
+.send{width:48px;height:48px;border-radius:50%;border:0;background:var(--white);color:var(--black);display:grid;place-items:center;flex:none}
+.send:hover:not(:disabled){background:var(--grey-4)}
+.send:disabled{background:var(--grey-2);color:var(--grey-3);cursor:default}
 
-.load{margin-top:18px;font-size:14px;color:var(--grey-3)}
-.meter{position:relative;height:4px;background:var(--grey-1);border-radius:2px;overflow:hidden;margin-top:8px}
-.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--white);transition:width .2s}
-.err{margin-top:18px;color:var(--white);border:1px solid var(--white);border-radius:12px;padding:12px 16px;font-size:15px}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--white);color:var(--black);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:500;z-index:5}
 
-.chat{margin:34px 0 0;padding:0;list-style:none}
-.turn{padding:22px 0;border-top:1px solid var(--grey-1)}
-.turn .q{font-weight:500;font-size:18px;overflow-wrap:anywhere}
-.turn .a{margin-top:10px;font-size:18px;color:var(--grey-4);overflow-wrap:anywhere;min-height:1.5em}
-.turn .a.wait::after{content:"▍";color:var(--grey-3);animation:blink 1s steps(2) infinite}
-@keyframes blink{50%{opacity:0}}
-@media (prefers-reduced-motion:reduce){.turn .a.wait::after{animation:none}.meter i{transition:none}}
-.turn .guard{margin-top:10px;border:1px solid var(--grey-2);border-radius:12px;padding:12px 16px;color:var(--white);font-size:16px}
-.turn .foot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--grey-3)}
-.turn .share{margin-left:auto;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--white);font-size:13px}
-.turn .share:hover{border-color:var(--white)}
-.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--white);color:var(--black);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:500}
-
-.about{margin:44px 0 0;padding:26px 0 8px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
+.about{margin:40px 0 0;padding:26px 0 8px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
 .about h2{font-size:20px;color:var(--white);margin-bottom:8px}
 .about p{margin:8px 0;max-width:64ch}
 footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:32px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
+@media (prefers-reduced-motion:reduce){.dots i{animation:none;opacity:.7}.meter i{transition:none}}
 @media (max-width:560px){
-  form{flex-direction:column}
-  input[type=text]{flex:none;width:100%}
-  .ask{width:100%}
-  .turn .q,.turn .a{font-size:17px}
+  .top{padding:16px 0}
+  .brand{font-size:22px}
   .top .meta{gap:14px;font-size:14px}
+  .head{padding:20px 0 12px}
+  .head p{font-size:15px}
+  .note{font-size:14px;padding:10px 14px}
+  .panel{height:calc(100svh - 24px);min-height:420px;border-radius:16px;margin:0 calc(-1 * max(var(--pad),env(safe-area-inset-left)) + 8px)}
+  .log{padding:14px 12px 6px}
+  .me .bubble{max-width:85%}
+  .bot .body{max-width:calc(100% - 40px)}
 }
 </style>
 </head>
@@ -97,31 +129,45 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
 
   <main>
     <div class="head">
-      <h1>Ask OKrawl-1</h1>
-      <p>Our first model, trained from scratch on the crypto text our crawlers read. It runs entirely in your browser: your questions are never sent anywhere.</p>
+      <h1 id="title">Ask OKrawl-1</h1>
+      <p>Our model, trained from scratch on the crypto text our crawlers read. It runs entirely in your browser: your questions are never sent anywhere.</p>
     </div>
 
-    <p class="note"><b>OKrawl-1 is a tiny 42M model trained only on what our crawlers read. It makes things up. OKrawl-2 will be bigger.</b></p>
+    <p class="note" id="disclaimer">OKrawl-1 is a tiny 42M model trained only on what our crawlers read. It makes things up. OKrawl-2 will be bigger.</p>
 
-    <form id="form" autocomplete="off">
-      <input type="text" id="q" name="q" maxlength="200" placeholder="Ask about a crypto term" aria-label="Your question" enterkeyhint="send">
-      <button class="ask" id="ask" type="submit">Ask</button>
-    </form>
-    <ul class="examples" id="examples" aria-label="Example questions"></ul>
+    <section class="panel" aria-label="Chat with the model">
+      <div class="ph">
+        <div class="mark"><svg width="22" height="20" viewBox="6 23 108 96" aria-hidden="true"><use href="#bot"/></svg></div>
+        <div class="who">
+          <b>okrawl.fun/ask</b>
+          <span id="status"><i class="live off" id="dot"></i><span id="status-text">OKrawl-1 · 42M · runs in your browser</span></span>
+        </div>
+        <button class="clear" id="clear" type="button" disabled>Clear</button>
+      </div>
 
-    <div class="load" id="load" hidden aria-live="polite">
-      <span id="load-text">Downloading OKrawl-1</span>
-      <div class="meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" id="load-meter"><i id="load-bar"></i></div>
-    </div>
-    <div class="err" id="err" hidden role="alert"></div>
+      <div class="log" id="log" role="log" aria-live="polite" aria-relevant="additions">
+        <div class="empty" id="empty">
+          <svg width="44" height="40" viewBox="6 23 108 96" aria-hidden="true"><use href="#bot"/></svg>
+          Ask about a crypto term, or pick an example below. The first question downloads the model once.
+        </div>
+      </div>
 
-    <ol class="chat" id="chat" aria-live="polite"></ol>
+      <div class="compose">
+        <ul class="examples" id="examples" aria-label="Example questions"></ul>
+        <form id="form" autocomplete="off">
+          <input type="text" id="q" name="q" maxlength="200" placeholder="Ask about crypto..." aria-label="Your question" enterkeyhint="send">
+          <button class="send" id="send" type="submit" aria-label="Send">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+          </button>
+        </form>
+      </div>
+    </section>
 
     <section class="about" aria-labelledby="about-h">
       <h2 id="about-h">How this works</h2>
-      <p>The first question downloads the model once (about 25 MB), then your browser runs it with no server involved. Answers are written one word at a time, with a little randomness, so the same question can get a different answer.</p>
-      <p>At 42 million parameters and 100 million training tokens, OKrawl-1 has learned how crypto text sounds much better than what is true. Questions about keeping funds safe and about prices are not sent to the model. Links, addresses and long hex strings in answers are hidden.</p>
-      <p>Weights, tokenizer and model card: <a href="https://huggingface.co/okrawl/OKrawl-1" rel="noopener">huggingface.co/okrawl/OKrawl-1</a>. The next models are trained as the dataset grows: see the <a href="/#ladder-h">road to the next model</a>.</p>
+      <p id="about-1">The first question downloads the model once (about 25 MB), then your browser runs it with no server involved. Answers are written one word at a time, with a little randomness, so the same question can get a different answer. The conversation stays in this browser only; Clear removes it.</p>
+      <p id="about-2">At 42 million parameters and 100 million training tokens, OKrawl-1 has learned how crypto text sounds much better than what is true. It answers each question on its own and does not remember the earlier ones. Questions about keeping funds safe and about prices are not sent to the model. Links, addresses and long hex strings in answers are hidden.</p>
+      <p>Weights, tokenizer and model card: <a id="card" href="https://huggingface.co/okrawl/OKrawl-1" rel="noopener">huggingface.co/okrawl/OKrawl-1</a>. The next models are trained as the dataset grows: see the <a href="/#ladder-h">road to the next model</a>.</p>
     </section>
   </main>
 
@@ -148,89 +194,183 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
 </svg>
 
 <script type="module">
-import { guard, clean, EXAMPLES, ANSWER_FOOTNOTE } from "./ask-core.js";
+import { guard, clean, EXAMPLES, DEFAULT_MODEL, answerFootnote, disclaimer } from "./ask-core.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+const svgMark = (size) => {
+  const s = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  s.setAttribute("width", size); s.setAttribute("height", Math.round(size * 0.9)); s.setAttribute("viewBox", "6 23 108 96");
+  s.setAttribute("aria-hidden", "true");
+  const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#bot"); s.append(u);
+  return s;
+};
 
-let worker = null, ready = false, busy = false, nextId = 0;
-const pending = new Map();   // id -> { a: element, q: question }
+// ------------------------------------------------------------ which model (ask-model.json)
+
+let model = { ...DEFAULT_MODEL, path: "models/okrawl-1-q4/", training_tokens: "100 million", download_mb: 25,
+              card: "https://huggingface.co/okrawl/OKrawl-1" };
+const modelReady = fetch("ask-model.json", { cache: "no-cache" })
+  .then(r => r.ok ? r.json() : null).then(m => { if (m && m.name && m.params && m.path) model = { ...model, ...m }; })
+  .catch(() => {}).finally(showModel);
+
+function showModel() {
+  const m = model;
+  $("title").textContent = "Ask " + m.name;
+  document.title = "Ask " + m.name + " · OKrawl";
+  $("disclaimer").textContent = disclaimer(m);
+  $("status-text").textContent = `${m.name} · ${m.params} · runs in your browser`;
+  $("about-1").textContent = `The first question downloads the model once (about ${m.download_mb} MB), then your browser runs it with no server involved. Answers are written one word at a time, with a little randomness, so the same question can get a different answer. The conversation stays in this browser only; Clear removes it.`;
+  $("about-2").textContent = `At ${m.params.replace(/M$/, " million")} parameters and ${m.training_tokens} training tokens, ${m.name} has learned how crypto text sounds much better than what is true. It answers each question on its own and does not remember the earlier ones. Questions about keeping funds safe and about prices are not sent to the model. Links, addresses and long hex strings in answers are hidden.`;
+  if (/^https:\/\//.test(m.card)) { $("card").href = m.card; $("card").textContent = m.card.replace(/^https:\/\//, ""); }
+}
+
+// ------------------------------------------------------------ conversation (kept in this browser only)
+
+const STORE = "okrawl-ask-v1";
+let history = [];   // { q, kind: "answer" | "guard", text, model }
+function save() { try { localStorage.setItem(STORE, JSON.stringify(history.slice(-60))); } catch {} }
+function load() { try { const h = JSON.parse(localStorage.getItem(STORE) || "[]"); return Array.isArray(h) ? h : []; } catch { return []; } }
+
+const log = $("log");
+let stick = true;   // follow new text unless the reader scrolled up
+log.addEventListener("scroll", () => { stick = log.scrollHeight - log.scrollTop - log.clientHeight < 40; });
+function toBottom(force) { if (force || stick) log.scrollTop = log.scrollHeight; }
+
+function updateChrome() {
+  const empty = log.querySelectorAll(".msg").length === 0;
+  $("empty").hidden = !empty;
+  log.classList.toggle("is-empty", empty);
+  $("clear").disabled = busy || !log.querySelector(".msg");
+}
+
+function userMsg(q) {
+  const m = el("div", "msg me");
+  m.append(el("div", "bubble", clean(q)));
+  log.append(m);
+  return m;
+}
+
+function botMsg(name) {
+  const m = el("div", "msg bot");
+  const av = el("div", "av"); av.append(svgMark(18));
+  const body = el("div", "body");
+  const n = el("div", "name", name);
+  body.append(n);
+  m.append(av, body);
+  log.append(m);
+  return { m, body, name: n };
+}
+
+function answerFoot(body, entry) {   // under every answer; Share only when the model said something
+  const foot = el("div", "foot");
+  foot.append(el("span", null, answerFootnote(entry.model || model)));
+  if (entry.share !== false) {
+    const b = el("button", "share", "Share"); b.type = "button";
+    b.onclick = () => share(entry.q, entry.text, entry.model || model);
+    foot.append(b);
+  }
+  body.append(foot);
+}
+
+function render(entry) {   // a saved turn
+  userMsg(entry.q);
+  const { body } = botMsg((entry.model || model).name);
+  if (entry.kind === "guard") body.append(el("div", "bubble guard", entry.text));
+  else { body.append(el("div", "bubble", entry.text)); answerFoot(body, entry); }
+}
+
+// ------------------------------------------------------------ the model (in a worker)
+
+let worker = null, busy = false, nextId = 0, loadNote = null;
+const pending = new Map();
+
+function setBusy(b) {
+  busy = b;
+  $("send").disabled = b;
+  for (const btn of $("examples").querySelectorAll("button")) btn.disabled = b;
+  updateChrome();
+}
+
+function showLoad(text, pct) {
+  if (!loadNote) {
+    loadNote = el("div", "sys");
+    loadNote.append(el("span"), el("div", "meter"));
+    loadNote.querySelector(".meter").append(el("i"));
+    loadNote.querySelector(".meter").setAttribute("role", "progressbar");
+    loadNote.querySelector(".meter").setAttribute("aria-label", "Model download");
+    log.append(loadNote);
+  }
+  loadNote.firstChild.textContent = text;
+  if (pct != null) { loadNote.querySelector("i").style.width = pct + "%"; loadNote.querySelector(".meter").setAttribute("aria-valuenow", String(pct)); }
+  toBottom();
+}
+function hideLoad() { if (loadNote) { loadNote.remove(); loadNote = null; } }
 
 function startWorker() {
   if (worker) return;
   worker = new Worker(new URL("./ask-worker.js", import.meta.url), { type: "module" });
-  $("load").hidden = false;
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === "progress") {
       const pct = Math.min(100, Math.round(100 * m.loaded / m.total));
-      $("load-bar").style.width = pct + "%";
-      $("load-meter").setAttribute("aria-valuenow", String(pct));
-      $("load-text").textContent = m.stage === "starting" ? "Starting the model…" : `Downloading OKrawl-1 · ${pct}% (only the first time)`;
+      showLoad(m.stage === "starting" ? `Starting ${model.name}…` : `Downloading ${model.name} · ${pct}% (only the first time)`, pct);
     } else if (m.type === "ready") {
-      ready = true; $("load").hidden = true;
+      hideLoad(); $("dot").classList.remove("off");
     } else if (m.type === "token" || m.type === "done") {
       const p = pending.get(m.id); if (!p) return;
       const text = clean(((m.prefix ? m.prefix + " " : "") + m.text).trim());
-      p.a.textContent = text;
+      if (p.typing) { p.typing.remove(); p.typing = null; p.body.append(p.bubble); }
+      p.bubble.textContent = text;
+      toBottom();
       if (m.type === "done") {
-        p.a.classList.remove("wait");
-        if (!m.text) p.a.textContent = "(OKrawl-1 had nothing to say. Try asking another way.)";
-        p.answer = p.a.textContent;
-        p.shareBtn.hidden = !m.text;
-        pending.delete(m.id); setBusy(false); $("q").focus({ preventScroll: true });
+        const said = !!m.text;
+        if (!said) p.bubble.textContent = `(${model.name} had nothing to say. Try asking another way.)`;
+        const entry = { q: p.q, kind: "answer", text: p.bubble.textContent, model: { name: model.name, params: model.params }, share: said };
+        answerFoot(p.body, entry);
+        history.push(entry); save();
+        pending.delete(m.id); setBusy(false); toBottom();
+        $("q").focus({ preventScroll: true });
       }
     } else if (m.type === "error") {
       const p = pending.get(m.id);
-      if (p) { p.turn.remove(); pending.delete(m.id); }
-      worker.terminate(); worker = null; ready = false;
-      $("load").hidden = true;
-      $("err").hidden = false;
-      $("err").textContent = "OKrawl-1 could not start in this browser. Try again, or use a recent Chrome, Safari, Firefox or Edge. (" + m.message + ")";
+      if (p) { p.me.remove(); p.m.remove(); pending.delete(m.id); }
+      worker.terminate(); worker = null;
+      hideLoad();
+      const err = el("div", "sys err", `${model.name} could not start in this browser. Try again, or use a recent Chrome, Safari, Firefox or Edge. (${m.message})`);
+      log.append(err); toBottom(true);
       setBusy(false);
     }
   };
 }
 
-function setBusy(b) {
-  busy = b;
-  $("ask").disabled = b;
-  for (const btn of $("examples").querySelectorAll("button")) btn.disabled = b;
-}
-
-function addTurn(question) {
-  const turn = el("li", "turn");
-  turn.append(el("div", "q", clean(question)));
-  $("chat").append(turn);
-  return turn;
-}
-
-function ask(question) {
+async function ask(question) {
   question = question.trim().replace(/\s+/g, " ").slice(0, 200);
   if (!question || busy) return;
-  $("err").hidden = true;
   $("q").value = "";
-  const turn = addTurn(question);
-  const g = guard(question);
+  for (const e of log.querySelectorAll(".sys.err")) e.remove();
+  await modelReady;
+  const me = userMsg(question);
+  document.querySelector(".panel").scrollIntoView({ block: "nearest" });
+  const g = guard(question, model);
+  const bot = botMsg(model.name);
+  updateChrome(); toBottom(true);
   if (g) {   // safety or price question: the model is not run
-    turn.append(el("div", "guard", g.note));
-    turn.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    bot.body.append(el("div", "bubble guard", g.note));
+    history.push({ q: question, kind: "guard", text: g.note, model: { name: model.name, params: model.params } }); save();
+    updateChrome(); toBottom(true);
     return;
   }
-  const a = el("div", "a wait");
-  const foot = el("div", "foot");
-  foot.append(el("span", null, ANSWER_FOOTNOTE));
-  const shareBtn = el("button", "share", "Share"); shareBtn.type = "button"; shareBtn.hidden = true;
-  foot.append(shareBtn);
-  turn.append(a, foot);
+  const typing = el("div", "bubble");
+  typing.setAttribute("aria-label", `${model.name} is writing`);
+  const dots = el("span", "dots"); dots.append(el("i"), el("i"), el("i")); typing.append(dots);
+  bot.body.append(typing);
   const id = nextId++;
-  const p = { a, turn, shareBtn, q: question, answer: "" };
-  shareBtn.onclick = () => share(p.q, p.answer);
-  pending.set(id, p);
+  pending.set(id, { me, m: bot.m, body: bot.body, typing, bubble: el("div", "bubble"), q: question });
   setBusy(true);
   startWorker();
-  worker.postMessage({ type: "ask", id, question });
-  turn.scrollIntoView({ block: "nearest" });
+  worker.postMessage({ type: "ask", id, question, path: model.path });
+  toBottom(true);
 }
 
 $("form").addEventListener("submit", (e) => { e.preventDefault(); ask($("q").value); });
@@ -238,6 +378,18 @@ for (const q of EXAMPLES) {
   const li = el("li"); const b = el("button", null, q); b.type = "button";
   b.onclick = () => ask(q); li.append(b); $("examples").append(li);
 }
+$("clear").onclick = () => {
+  if (busy) return;
+  history = []; save();
+  for (const e of log.querySelectorAll(".msg, .sys")) e.remove();
+  loadNote = null;
+  updateChrome();
+  $("q").focus({ preventScroll: true });
+};
+
+history = load();
+for (const h of history) { if (h && typeof h.q === "string" && typeof h.text === "string") render(h); }
+updateChrome(); toBottom(true);
 
 // ------------------------------------------------------------ share image (1200 x 675, for X)
 
@@ -269,7 +421,7 @@ function drawMark(ctx, x, y, s) {   // the OKrawl spider, from the site's logo p
   ctx.restore();
 }
 
-async function shareImage(question, answer) {
+async function shareImage(question, answer, m) {
   const W = 1200, H = 675, P = 72;
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const ctx = c.getContext("2d");
@@ -280,7 +432,7 @@ async function shareImage(question, answer) {
   ctx.textBaseline = "alphabetic";
   ctx.font = `700 34px ${F}`; ctx.fillStyle = "#fff"; ctx.fillText("OK", P + 66, 92);
   ctx.fillStyle = "#8E8E8E"; ctx.fillText("rawl", P + 66 + ctx.measureText("OK").width, 92);
-  ctx.font = `500 24px ${F}`; ctx.textAlign = "right"; ctx.fillStyle = "#C4C4C4"; ctx.fillText("Ask OKrawl-1", W - P, 90);
+  ctx.font = `500 24px ${F}`; ctx.textAlign = "right"; ctx.fillStyle = "#C4C4C4"; ctx.fillText("Ask " + m.name, W - P, 90);
   ctx.textAlign = "left";
   ctx.font = `500 34px ${F}`; ctx.fillStyle = "#8E8E8E";
   const ql = wrapLines(ctx, clean(question), W - 2 * P, 2);
@@ -291,7 +443,7 @@ async function shareImage(question, answer) {
   const al = wrapLines(ctx, answer, W - 2 * P, Math.max(3, Math.floor((H - 130 - y) / 54)));
   for (const l of al) { ctx.fillText(l, P, y + 30); y += 54; }
   ctx.fillStyle = "#1C1C1C"; ctx.fillRect(P, H - 96, W - 2 * P, 1);
-  ctx.font = `400 24px ${F}`; ctx.fillStyle = "#8E8E8E"; ctx.fillText(ANSWER_FOOTNOTE, P, H - 52);
+  ctx.font = `400 24px ${F}`; ctx.fillStyle = "#8E8E8E"; ctx.fillText(answerFootnote(m), P, H - 52);
   ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.fillText("okrawl.fun/ask", W - P, H - 52);
   return new Promise(r => c.toBlob(r, "image/png"));
 }
@@ -301,10 +453,11 @@ function toast(msg) {
   clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 4000);
 }
 
-async function share(question, answer) {
-  const blob = await shareImage(question, answer);
-  const file = new File([blob], "okrawl-1-answer.png", { type: "image/png" });
-  const text = "I asked OKrawl-1, a tiny 42M model trained from scratch on crawled crypto text. It makes things up.";
+async function share(question, answer, m) {
+  const blob = await shareImage(question, answer, m);
+  const slug = m.name.toLowerCase().replace(/[^a-z0-9.]+/g, "-");
+  const file = new File([blob], `${slug}-answer.png`, { type: "image/png" });
+  const text = `I asked ${m.name}, a tiny ${m.params} model trained from scratch on crawled crypto text. It makes things up.`;
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], text: text + " https://okrawl.fun/ask" }); return; }
     catch (e) { if (e.name === "AbortError") return; }

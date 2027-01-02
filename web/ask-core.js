@@ -1,4 +1,4 @@
-// Ask OKrawl-1: everything except the model itself. Tokenizer, prompt, guards and output clean-up.
+// Ask OKrawl: everything except the model itself. Tokenizer, prompt, guards and output clean-up.
 // Plain ES module with no dependencies, used by ask.html, ask-worker.js and the Node check in tests/.
 
 // ---------------------------------------------------------------- tokenizer (byte-level BPE, GPT-2 style)
@@ -141,8 +141,12 @@ export const SAFETY_TERMS = [
   "approve*", "approval*", "revoke*", "allowance*", "airdrop claim*", "giveaway*", "support team", "recover*",
   "safe", "safely", "safety", "secure*", "security", "protect*", "lost my", "lose my", "send my", "share my",
 ];
-export const SAFETY_NOTE =
-  "OKrawl-1 is too small to give safety advice. Never share your seed phrase or private key with anyone, including any AI.";
+// The model the page runs: read from ask-model.json, so a new model changes the name and size everywhere.
+export const DEFAULT_MODEL = { name: "OKrawl-1", params: "42M", next: "OKrawl-2" };
+
+export const safetyNote = (m = DEFAULT_MODEL) =>
+  `${m.name} is too small to give safety advice. Never share your seed phrase or private key with anyone, including any AI.`;
+export const SAFETY_NOTE = safetyNote();
 
 // Questions about where a price is going: the model is not run.
 export const PRICE_PATTERNS = [
@@ -156,8 +160,9 @@ export const PRICE_PATTERNS = [
   /\b(good|bad|best|right) (time|investment|moment|buy|entry)\b/i,
   /\b(buy|sell|invest in|hold)\b.*\b(now|today|yet)\b/i,
 ];
-export const PRICE_NOTE =
-  "OKrawl-1 does not predict prices. Nobody can reliably say where a price is going, and nothing on this site is financial advice.";
+export const priceNote = (m = DEFAULT_MODEL) =>
+  `${m.name} does not predict prices. Nobody can reliably say where a price is going, and nothing on this site is financial advice.`;
+export const PRICE_NOTE = priceNote();
 
 function termRegex(term) {
   const body = term.split(" ").map(w => w.endsWith("*")
@@ -168,10 +173,10 @@ const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SAFETY_RX = SAFETY_TERMS.map(termRegex);
 
 // -> { kind: "safety" | "price", note } when the model must not answer, else null
-export function guard(question) {
+export function guard(question, model = DEFAULT_MODEL) {
   const q = question.normalize("NFKC");
-  if (SAFETY_RX.some(r => r.test(q))) return { kind: "safety", note: SAFETY_NOTE };
-  if (PRICE_PATTERNS.some(r => r.test(q))) return { kind: "price", note: PRICE_NOTE };
+  if (SAFETY_RX.some(r => r.test(q))) return { kind: "safety", note: safetyNote(model) };
+  if (PRICE_PATTERNS.some(r => r.test(q))) return { kind: "price", note: priceNote(model) };
   return null;
 }
 
@@ -196,7 +201,11 @@ export function clean(text) {
     .replace(PROFANITY_RX, "$1***");
 }
 
-export const ANSWER_FOOTNOTE = "Written by a 42M model. Often wrong.";
+export const answerFootnote = (m = DEFAULT_MODEL) => `Written by a ${m.params} model. Often wrong.`;
+export const ANSWER_FOOTNOTE = answerFootnote();
+// The note shown above the chat
+export const disclaimer = (m = DEFAULT_MODEL) =>
+  `${m.name} is a tiny ${m.params} model trained only on what our crawlers read. It makes things up. ${m.next} will be bigger.`;
 
 // Example questions: topics where the test answers were closest to correct, none of them safety topics.
 export const EXAMPLES = [

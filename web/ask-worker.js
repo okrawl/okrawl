@@ -1,4 +1,4 @@
-// Ask OKrawl-1: runs the model in the visitor's browser, in a worker so the page stays responsive.
+// Ask OKrawl: runs the model in the visitor's browser, in a worker so the page stays responsive.
 // Model: OKrawl-1 (42M, Llama architecture) exported to ONNX with its weights and embedding stored in 4 bits.
 // Sampling follows the steps transformers.js uses: repetition penalty, temperature, top-k, then a softmax sample.
 // The prompt format and settings were chosen from 84 combinations (6 prompt formats, several sampling settings)
@@ -6,6 +6,7 @@
 import * as ort from "./vendor/onnxruntime-web-1.31.1/ort.wasm.min.mjs";
 import { Tokenizer, buildPrompt, cutAnswer, SAMPLING } from "./ask-core.js";
 
+// Which model folder to load comes from the page (ask-model.json); this is only the fallback.
 export const MODEL = {
   base: "models/okrawl-1-q4/",
   files: { onnx: "model.onnx", tokenizer: "tokenizer.json" },
@@ -36,8 +37,8 @@ async function fetchWithProgress(url, total, onBytes) {
   return out;
 }
 
-async function load() {
-  const base = new URL("./" + MODEL.base, import.meta.url);
+async function load(path) {
+  const base = new URL("./" + (path || MODEL.base), import.meta.url);
   const info = await (await fetch(new URL("model.json", base))).json();   // sizes, for the progress bar
   let a = 0, b = 0;
   const total = info.onnx_bytes + info.tokenizer_bytes;
@@ -116,8 +117,8 @@ async function answer(id, question) {
 self.onmessage = async (e) => {
   const m = e.data;
   try {
-    if (m.type === "load") { loading ||= load(); await loading; }
-    if (m.type === "ask") { loading ||= load(); await loading; await answer(m.id, m.question); }
+    if (m.type === "load") { loading ||= load(m.path); await loading; }
+    if (m.type === "ask") { loading ||= load(m.path); await loading; await answer(m.id, m.question); }
   } catch (err) {
     loading = null;
     postMessage({ type: "error", id: m.id, message: String(err && err.message || err) });

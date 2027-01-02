@@ -1,0 +1,9 @@
+{
+  "name": "OKrawl-1",
+  "params": "42M",
+  "next": "OKrawl-2",
+  "path": "models/okrawl-1-q4/",
+  "training_tokens": "100 million",
+  "download_mb": 25,
+  "card": "https://huggingface.co/okrawl/OKrawl-1"
+}
