@@ -98,6 +98,9 @@ textarea{width:100%;min-height:76px;padding:12px 14px;border-radius:12px;resize:
 .verdict.ok{background:var(--white);color:var(--black)}
 .verdict.bad{border:1px solid var(--white);color:var(--white)}
 #ver-out p{margin:10px 0 0}
+.lead2{color:var(--white)!important;font-weight:500;margin-top:-6px!important}
+.step p.carry{margin:12px 0 0;padding-top:10px;border-top:1px solid var(--grey-1);color:var(--grey-4);font-size:14px}
+#ver-out p.why{color:var(--grey-4)}
 .sizes{margin:16px 0 0;font-size:15px;color:var(--grey-4);max-width:66ch}
 .hint .btn{margin-right:8px;vertical-align:middle}
 .hexbox{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
@@ -161,12 +164,14 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
     <section class="part" aria-labelledby="p2-h">
       <h2 id="p2-h">Try post-quantum signing yourself</h2>
       <p>OKrawl signs every crawler's daily work with ML-DSA-65, a signature designed to stay safe against quantum computers, and X Layer can check it on chain. Try it: no wallet, no gas. Your private key never leaves this page.</p>
+      <p class="lead2">Like signing a document: your key signs a message, and X Layer checks that the signature matches the message and your key.</p>
       <div class="steps">
         <div class="step">
           <h3><span class="n">1</span>Create a key</h3>
           <p>A new ML-DSA-65 key pair, made in your browser. It is forgotten when you leave the page.</p>
           <button class="btn small" id="keygen" type="button">Create key</button>
           <div class="out" id="key-out" hidden></div>
+          <p class="carry">This key will sign your message in step 2.</p>
         </div>
         <div class="step">
           <h3><span class="n">2</span>Sign a message</h3>
@@ -174,11 +179,13 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
           <p style="margin-top:8px">Your browser hashes the message (keccak-256) and signs the 32-byte hash, the same way OKrawl signs a day's contribution.</p>
           <button class="btn small" id="sign" type="button" disabled>Sign</button>
           <div class="out" id="sig-out" hidden></div>
+          <p class="carry">Your signature is ready. X Layer will check it with your public key in step 3.</p>
         </div>
         <div class="step">
           <h3><span class="n">3</span>Verify on X Layer</h3>
           <p>A read-only call to OKrawl's ContributionVerifier contract, which asks X Layer's built-in ML-DSA-65 checker. Nothing is sent as a transaction.</p>
           <button class="btn small" id="verify" type="button" disabled>Verify on X Layer</button>
+          <p class="carry">X Layer gets your message, your signature and your public key, and checks they match.</p>
           <div class="out" id="ver-out" aria-live="polite"></div>
         </div>
       </div>
@@ -481,7 +488,8 @@ $("verify").onclick = async () => {
       el("p", null, ok ? "X Layer checked the signature against your message. Now change one letter of the message and verify again."
                        : changed ? "The message is not the one you signed, so the signature no longer fits it. Change it back, or sign again."
                                  : "The checker says the signature does not fit this key and message."),
-      chainLine("Answer from a read-only call to ContributionVerifier", CFG.verifier, block));
+      chainLine("Answer from a read-only call to ContributionVerifier", CFG.verifier, block),
+      el("p", "why", "This is how each OKrawl crawler signs its daily work, and how X Layer checks it."));
   } catch {
     out.replaceChildren(el("span", null, "Could not reach X Layer. Try again in a moment."));
   }
