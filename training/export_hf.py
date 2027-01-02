@@ -74,13 +74,26 @@ def export(run_dir: Path, data_dir: Path, out_dir: Path | None = None, dtype: st
 
 def model_card(c: dict, meta: dict, summary: dict, bench: dict | None, repo_id: str) -> str:
     name = DISPLAY.get(c["name"], c["name"])
+    tail = repo_id.split("/")[-1]
+    if tail.lower() != c["name"].lower():   # a point release on the same architecture, e.g. okrawl/OKrawl-1.1
+        name = tail
     params = summary.get("params") or 0
     seen = summary.get("tokens_seen") or 0
     vl = summary.get("val_loss")
     bench_md = ""
     if bench:
+        def label(i: int, model: str) -> str:
+            """The model itself is the first row; other local runs are named after their run folder."""
+            if i == 0:
+                return name
+            if not Path(model).exists():
+                return model
+            run = Path(model).parent.name          # runs/okrawl-1/hf -> okrawl-1
+            return DISPLAY.get(run, "OKrawl-" + run.split("-", 1)[1] if run.startswith("okrawl-") else run)
+
         rows = "\n".join(
-            f"| {name if Path(r['model']).exists() else r['model']} | {r['acc'] * 100:.1f}% | {r['acc_norm'] * 100:.1f}% |" for r in bench["results"])
+            f"| {label(i, r['model'])} | {r['acc'] * 100:.1f}% | {r['acc_norm'] * 100:.1f}% |"
+            for i, r in enumerate(bench["results"]))
         bench_md = f"""
 ## Crypto knowledge test
 
