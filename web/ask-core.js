@@ -164,6 +164,35 @@ export const priceNote = (m = DEFAULT_MODEL) =>
   `${m.name} does not predict prices. Nobody can reliably say where a price is going, and nothing on this site is financial advice.`;
 export const PRICE_NOTE = priceNote();
 
+// Questions about the model or the project: a fixed, accurate answer instead of a made-up one.
+// Checked after the safety and price guards. Each entry: the patterns, then the answer for the current model.
+export const ABOUT = [
+  { topic: "creator",
+    patterns: [/\bwho\s+(made|created|built|trained|developed|owns|runs|wrote|programmed)\s+(you|u|this)\b/i,
+               /\byour\s+(creators?|makers?|developers?|owners?|team|company)\b/i, /\bwho('s| is)\s+behind\b/i],
+    answer: m => `The OKrawl team trained me from scratch on text that OKrawl's crawlers read on the open web. My ` +
+      `weights and model card are public on Hugging Face (okrawl/${m.name}).` },
+  { topic: "abilities",
+    patterns: [/\bwhat\s+(can|do)\s+(you|u)\s+(do|know)\s*[?.!]*\s*$/i, /\bhow\s+(can|could)\s+(you|u)\s+help\b/i,
+               /\bhow\s+(do|did)\s+(you|u)\s+(work|learn)\b/i, /\bhow\s+were\s+(you|u)\s+(made|trained|built)\b/i,
+               /\bwhat\s+(were|are)\s+(you|u)\s+trained\s+on\b/i, /\bcan\s+(you|u)\s+(help|chat|talk|remember)\b/i],
+    answer: m => `I can try to explain crypto terms, like "What is a DEX?". I'm a tiny ${m.params} model: I often get ` +
+      `facts wrong, I don't know prices or news, and I don't remember your earlier questions.` },
+  { topic: "project",
+    patterns: [/\bokrawl\b/i, /\bthis\s+(site|website|project|page)\b/i],
+    answer: m => `OKrawl is an open project on X Layer. Crawlers read the crypto web and build a clean dataset; each ` +
+      `day's contribution is signed with ML-DSA-65 and recorded on X Layer; and open models like me, ${m.name}, are ` +
+      `trained from scratch on that data. More at okrawl.fun.` },
+  { topic: "identity",
+    patterns: [/\b(who|what)\s+(are|r)\s+(you|u)\b/i, /\byour\s+name\b/i, /\bwho\s+am\s+i\s+(talking|speaking|chatting)\b/i,
+               /\bare\s+(you|u)\s+(an?\s+)?(ai|bot|robot|human|person|real|chatgpt|gpt|llm|model|okrawl)\b/i,
+               /\b(introduce|describe)\s+yourself\b/i, /\babout\s+yourself\b/i, /\b(which|what)\s+model\s+(are|r|is)\s+(you|u|this)\b/i,
+               /^\s*(hi|hello|hey|yo|gm|sup)(\s+there)?\s*[!.?,]*\s*$/i],
+    answer: m => `I'm ${m.name}, a ${m.params} model trained from scratch on crypto text collected by OKrawl's ` +
+      `crawlers. I'm small and often wrong; ask me about a crypto term.` },
+];
+export const PRESET_LABEL = "Preset answer";
+
 function termRegex(term) {
   const body = term.split(" ").map(w => w.endsWith("*")
     ? esc(w.slice(0, -1)) + "\\w*" : esc(w)).join("[\\s-]+");
@@ -172,11 +201,12 @@ function termRegex(term) {
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const SAFETY_RX = SAFETY_TERMS.map(termRegex);
 
-// -> { kind: "safety" | "price", note } when the model must not answer, else null
+// -> { kind: "safety" | "price" | "about", note } when the model must not answer, else null
 export function guard(question, model = DEFAULT_MODEL) {
   const q = question.normalize("NFKC");
   if (SAFETY_RX.some(r => r.test(q))) return { kind: "safety", note: safetyNote(model) };
   if (PRICE_PATTERNS.some(r => r.test(q))) return { kind: "price", note: priceNote(model) };
+  for (const a of ABOUT) if (a.patterns.some(r => r.test(q))) return { kind: "about", topic: a.topic, note: a.answer(model) };
   return null;
 }
 

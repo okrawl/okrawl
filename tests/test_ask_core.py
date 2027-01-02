@@ -90,3 +90,34 @@ def test_model_name_and_size_come_from_the_model_settings():
     assert default_foot == "Written by a 42M model. Often wrong."
     assert default_disc == ("OKrawl-1 is a tiny 42M model trained only on what our crawlers read. It makes things up. "
                             "OKrawl-2 will be bigger.")
+
+
+ABOUT_Q = {"who are you?": "identity", "What are you": "identity", "what's your name": "identity",
+           "Are you ChatGPT?": "identity", "hi": "identity", "Hello there!": "identity",
+           "What is OKrawl?": "project", "what is okrawl-1.1": "project", "Tell me about this project": "project",
+           "What can you do?": "abilities", "how were you trained": "abilities", "What were you trained on?": "abilities",
+           "Who made you?": "creator", "who created you": "creator", "Who is behind this?": "creator"}
+NOT_ABOUT = ["What do you know about DeFi?", "How do you stake ETH?", "Can you explain gas?", "What are validators?",
+             "What are UTXOs?", "What model does Uniswap use?", "hi, what is a DEX?", "What is a DEX?"]
+
+
+def test_questions_about_the_model_get_a_preset_answer():
+    import subprocess as sp
+    script = """
+const c = await import(process.argv[1]);
+const qs = JSON.parse(process.argv[2]);
+const m = {name: "OKrawl-1.1", params: "42M", next: "OKrawl-2"};
+console.log(JSON.stringify(qs.map(q => { const g = c.guard(q, m); return g ? [g.kind, g.topic || null, g.note] : null; })));
+"""
+    qs = list(ABOUT_Q) + NOT_ABOUT + ["Will OKrawl moon?", "Is OKrawl safe?"]
+    r = sp.run([NODE, "--input-type=module", "-e", script, CORE.as_uri(), json.dumps(qs)],
+               capture_output=True, text=True, check=True)
+    out = json.loads(r.stdout)
+    for q, g in zip(ABOUT_Q, out):
+        assert g and g[0] == "about" and g[1] == ABOUT_Q[q], (q, g)
+    for q, g in zip(NOT_ABOUT, out[len(ABOUT_Q):]):
+        assert g is None, (q, g)
+    assert out[-2][0] == "price" and out[-1][0] == "safety"      # the older guards still come first
+    ident = out[0][2]
+    assert ident == ("I'm OKrawl-1.1, a 42M model trained from scratch on crypto text collected by OKrawl's crawlers. "
+                     "I'm small and often wrong; ask me about a crypto term.")

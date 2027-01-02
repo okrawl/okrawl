@@ -155,7 +155,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
       <div class="compose">
         <ul class="examples" id="examples" aria-label="Example questions"></ul>
         <form id="form" autocomplete="off">
-          <input type="text" id="q" name="q" maxlength="200" placeholder="Ask about crypto..." aria-label="Your question" enterkeyhint="send">
+          <input type="text" id="q" name="q" maxlength="200" placeholder="Ask about a crypto term..." aria-label="Your question" enterkeyhint="send">
           <button class="send" id="send" type="submit" aria-label="Send">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
           </button>
@@ -166,7 +166,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
     <section class="about" aria-labelledby="about-h">
       <h2 id="about-h">How this works</h2>
       <p id="about-1">The first question downloads the model once (about 25 MB), then your browser runs it with no server involved. Answers are written one word at a time, with a little randomness, so the same question can get a different answer. The conversation stays in this browser only; Clear removes it.</p>
-      <p id="about-2">At 42 million parameters and 100 million training tokens, OKrawl-1 has learned how crypto text sounds much better than what is true. It answers each question on its own and does not remember the earlier ones. Questions about keeping funds safe and about prices are not sent to the model. Links, addresses and long hex strings in answers are hidden.</p>
+      <p id="about-2">At 42 million parameters and 100 million training tokens, OKrawl-1 has learned how crypto text sounds much better than what is true. It answers each question on its own and does not remember the earlier ones. Questions about keeping funds safe and about prices are not sent to the model, and questions about the model or OKrawl get a preset answer. Links, addresses and long hex strings in answers are hidden.</p>
       <p>Weights, tokenizer and model card: <a id="card" href="https://huggingface.co/okrawl/OKrawl-1" rel="noopener">huggingface.co/okrawl/OKrawl-1</a>. The next models are trained as the dataset grows: see the <a href="/#ladder-h">road to the next model</a>.</p>
     </section>
   </main>
@@ -194,7 +194,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
 </svg>
 
 <script type="module">
-import { guard, clean, EXAMPLES, DEFAULT_MODEL, answerFootnote, disclaimer } from "./ask-core.js";
+import { guard, clean, EXAMPLES, DEFAULT_MODEL, PRESET_LABEL, answerFootnote, disclaimer } from "./ask-core.js";
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -221,7 +221,7 @@ function showModel() {
   $("disclaimer").textContent = disclaimer(m);
   $("status-text").textContent = `${m.name} · ${m.params} · runs in your browser`;
   $("about-1").textContent = `The first question downloads the model once (about ${m.download_mb} MB), then your browser runs it with no server involved. Answers are written one word at a time, with a little randomness, so the same question can get a different answer. The conversation stays in this browser only; Clear removes it.`;
-  $("about-2").textContent = `At ${m.params.replace(/M$/, " million")} parameters and ${m.training_tokens} training tokens, ${m.name} has learned how crypto text sounds much better than what is true. It answers each question on its own and does not remember the earlier ones. Questions about keeping funds safe and about prices are not sent to the model. Links, addresses and long hex strings in answers are hidden.`;
+  $("about-2").textContent = `At ${m.params.replace(/M$/, " million")} parameters and ${m.training_tokens} training tokens, ${m.name} has learned how crypto text sounds much better than what is true. It answers each question on its own and does not remember the earlier ones. Questions about keeping funds safe and about prices are not sent to the model, and questions about the model or OKrawl get a preset answer. Links, addresses and long hex strings in answers are hidden.`;
   if (/^https:\/\//.test(m.card)) { $("card").href = m.card; $("card").textContent = m.card.replace(/^https:\/\//, ""); }
 }
 
@@ -276,7 +276,10 @@ function answerFoot(body, entry) {   // under every answer; Share only when the 
 function render(entry) {   // a saved turn
   userMsg(entry.q);
   const { body } = botMsg((entry.model || model).name);
-  if (entry.kind === "guard") body.append(el("div", "bubble guard", entry.text));
+  if (entry.kind === "guard") {
+    body.append(el("div", "bubble guard", entry.text));
+    if (entry.preset) body.append(el("div", "foot", PRESET_LABEL));
+  }
   else { body.append(el("div", "bubble", entry.text)); answerFoot(body, entry); }
 }
 
@@ -355,9 +358,12 @@ async function ask(question) {
   const g = guard(question, model);
   const bot = botMsg(model.name);
   updateChrome(); toBottom(true);
-  if (g) {   // safety or price question: the model is not run
+  if (g) {   // safety, price or about-the-model question: the model is not run
     bot.body.append(el("div", "bubble guard", g.note));
-    history.push({ q: question, kind: "guard", text: g.note, model: { name: model.name, params: model.params } }); save();
+    const preset = g.kind === "about";   // a fixed answer about the model or the project, labelled as such
+    if (preset) bot.body.append(el("div", "foot", PRESET_LABEL));
+    history.push({ q: question, kind: "guard", preset, text: g.note, model: { name: model.name, params: model.params } });
+    save();
     updateChrome(); toBottom(true);
     return;
   }
