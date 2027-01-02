@@ -573,3 +573,30 @@ def test_refusing_site_is_tried_again_after_30_days(tmp_path):
         st.record_page("refuses.com", refused=True)
     s.site_rows = st.sites()
     assert s.over_limit("refuses.com")                          # same rule again: stopped for another 30 days
+
+
+def test_high_yield_sites_go_first_among_same_priority_but_new_sites_still_get_turns(tmp_path):
+    import asyncio, time
+    from crawler.store import Store
+    from crawler.worker import DomainScheduler
+    st = Store(tmp_path / "crawl.sqlite")
+    for d, kept in (("good.com", 60), ("meh.com", 20)):
+        for i in range(100):
+            st.record_page(d, kept=i < kept)
+    for d in ("good.com", "meh.com", "new.com"):
+        for i in range(10):
+            st.enqueue(f"https://{d}/p{i}", d, 1, 0.9, None)
+    s = DomainScheduler(0.0, st)
+
+    async def pick():
+        row = await s.lease(st, "cid")
+        s.busy.discard(row["domain"])
+        return row["domain"]
+
+    async def picks(n):
+        return [await pick() for _ in range(n)]
+
+    got = asyncio.run(picks(4))
+    assert got[:3] == ["good.com"] * 3 and got[3] != "good.com"   # one pick in 4 explores
+    s.next_ok["good.com"] = time.time() + 2                       # still polite: a waiting site is skipped
+    assert asyncio.run(pick()) == "new.com"                       # unknown (0.3) before mostly rejected (0.2)

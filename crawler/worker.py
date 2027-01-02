@@ -81,6 +81,8 @@ class DomainScheduler:
     RECOVER_AFTER = 100      # pages loaded in a row before a site's lasting wait is halved
     REFUSED_RETRY_S = 30 * 86400   # a site stopped for answering 401/403 is tried again after 30 days, same rules
     REFRESH_S = 30.0         # how often the list of sites with waiting pages and the site counts are re-read
+    EXPLORE_EVERY = 4        # one pick in 4 goes to the site visited longest ago, so new sites still get tried
+    NEW_SITE_YIELD = 0.3     # share of kept pages assumed for a site with fewer than 20 pages opened
 
     def __init__(self, delay_s: float, store: Store | None = None, settings: Settings | None = None):
         self.delay = delay_s
@@ -96,6 +98,7 @@ class DomainScheduler:
         self.last_visit: dict[str, float] = {}
         self.site_rows: dict = {}
         self._refreshed = 0.0
+        self._picks = 0
         if store is not None:
             for d, r in store.sites().items():
                 if r["delay_s"]:
@@ -172,6 +175,13 @@ class DomainScheduler:
             self.queued[domain] = priority
 
     # ---- picking ----
+    def site_yield(self, domain: str) -> float:
+        """Share of the site's opened pages that were kept, to one decimal (NEW_SITE_YIELD below 20 pages)."""
+        row = self.site_rows.get(domain)
+        if row is None or row["pages"] < 20:
+            return self.NEW_SITE_YIELD
+        return round(min(1.0, row["kept"] / row["pages"]), 1)
+
     def _refresh(self, store: Store) -> None:
         store.reclaim_leases()
         self.queued = store.queued_sites()
@@ -179,17 +189,27 @@ class DomainScheduler:
         self._refreshed = time.monotonic()
 
     async def lease(self, store: Store, crawler_id: str):
-        """Lease the next page: the best page of the site whose turn it is. None when no site is ready."""
+        """Lease the next page: the best page of the site whose turn it is. None when no site is ready.
+
+        Among the sites whose best waiting page has the same priority (to one decimal), the site whose pages are
+        most often kept goes first, then the one visited longest ago. One pick in `EXPLORE_EVERY` ignores the
+        kept share, so sites never tried before still get their turn. The wait between requests to one site is
+        unchanged: a site that was just visited is not ready again before its delay is over."""
         async with self.lock:
             if not self.queued or time.monotonic() - self._refreshed >= self.REFRESH_S:
                 self._refresh(store)
             blocked = self.blocked_domains()
+            self._picks += 1
+            explore = self._picks % self.EXPLORE_EVERY == 0
             while True:
                 best, best_key = None, None
                 for d, p in self.queued.items():
                     if d in blocked:
                         continue
-                    key = (round(p, 1), -self.last_visit.get(d, 0.0))
+                    if explore:
+                        key = (round(p, 1), 0.0, -self.last_visit.get(d, 0.0))
+                    else:
+                        key = (round(p, 1), self.site_yield(d), -self.last_visit.get(d, 0.0))
                     if best_key is None or key > best_key:
                         best, best_key = d, key
                 if best is None:
