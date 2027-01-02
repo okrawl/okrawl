@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS sites (
     domain      TEXT PRIMARY KEY,
     pages       INTEGER NOT NULL DEFAULT 0,   -- pages opened (loaded or failed)
     kept        INTEGER NOT NULL DEFAULT 0,   -- pages that gave a kept document
+    kept_tokens INTEGER NOT NULL DEFAULT 0,   -- tokens of those documents (after the quality rules and dedup)
     refused     INTEGER NOT NULL DEFAULT 0,   -- pages answered with 401 or 403
     delay_s     REAL,                          -- lasting wait between requests after "too many requests" answers
     refused_since REAL,                        -- when the site was stopped for answering 401/403 (tried again later)
@@ -175,13 +176,23 @@ class Store:
                 created_at REAL NOT NULL
             );
         """)
+        scols = {r["name"] for r in self._conn.execute("PRAGMA table_info(sites)")}
+        if "kept_tokens" not in scols:
+            # tokens each site gave so far, from the stored documents (they passed the quality rules and dedup)
+            self._conn.execute("ALTER TABLE sites ADD COLUMN kept_tokens INTEGER NOT NULL DEFAULT 0")
+            self._conn.executescript("""
+                CREATE TEMP TABLE site_tokens AS
+                  SELECT domain, SUM(est_tokens) t FROM documents GROUP BY domain;
+                UPDATE sites SET kept_tokens = site_tokens.t FROM site_tokens WHERE site_tokens.domain = sites.domain;
+                DROP TABLE site_tokens;
+            """)
         if self._conn.execute("SELECT 1 FROM sites LIMIT 1").fetchone() is None:
             # first start with the sites table: count what each site gave before, so the limits apply at once
             self._conn.execute("""
-                INSERT OR IGNORE INTO sites(domain, pages, kept, updated_at)
-                SELECT f.domain, f.n, COALESCE(d.k, 0), ? FROM
+                INSERT OR IGNORE INTO sites(domain, pages, kept, kept_tokens, updated_at)
+                SELECT f.domain, f.n, COALESCE(d.k, 0), COALESCE(d.t, 0), ? FROM
                   (SELECT domain, COUNT(*) n FROM frontier WHERE state IN ('done','failed') GROUP BY domain) f
-                  LEFT JOIN (SELECT domain, COUNT(DISTINCT url) k FROM documents GROUP BY domain) d
+                  LEFT JOIN (SELECT domain, COUNT(DISTINCT url) k, SUM(est_tokens) t FROM documents GROUP BY domain) d
                   ON d.domain = f.domain
             """, (time.time(),))
 
@@ -307,20 +318,22 @@ class Store:
         r = self.query("SELECT * FROM sites WHERE domain=?", (domain,))
         return r[0] if r else None
 
-    def record_page(self, domain: str, kept: bool = False, refused: bool = False) -> None:
-        """Count one opened page for the site's limit (see worker.site_limit)."""
+    def record_page(self, domain: str, kept: bool = False, refused: bool = False, tokens: int = 0) -> None:
+        """Count one opened page for the site's limit and ranking (see worker.site_limit and site_yield)."""
         self.execute(
-            "INSERT INTO sites(domain, pages, kept, refused, updated_at) VALUES (?, 1, ?, ?, ?) "
+            "INSERT INTO sites(domain, pages, kept, refused, kept_tokens, updated_at) VALUES (?, 1, ?, ?, ?, ?) "
             "ON CONFLICT(domain) DO UPDATE SET pages=pages+1, kept=kept+excluded.kept, "
-            "refused=refused+excluded.refused, updated_at=excluded.updated_at",
-            (domain, int(kept), int(refused), time.time()))
+            "refused=refused+excluded.refused, kept_tokens=kept_tokens+excluded.kept_tokens, "
+            "updated_at=excluded.updated_at",
+            (domain, int(kept), int(refused), int(tokens), time.time()))
 
     def mark_refused(self, domain: str, ts: float) -> None:
         self.execute("UPDATE sites SET refused_since=?, updated_at=? WHERE domain=?", (ts, ts, domain))
 
     def reset_site(self, domain: str) -> None:
         """Start counting a site again from zero (a refusing site that is tried again after a while)."""
-        self.execute("UPDATE sites SET pages=0, kept=0, refused=0, refused_since=NULL, updated_at=? WHERE domain=?",
+        self.execute("UPDATE sites SET pages=0, kept=0, kept_tokens=0, refused=0, refused_since=NULL, updated_at=? "
+                     "WHERE domain=?",
                      (time.time(), domain))
 
     def save_site_delay(self, domain: str, delay_s: float | None) -> None:

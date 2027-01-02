@@ -41,8 +41,8 @@ seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extracti
   also doubles (up to `CRAWL_MAX_DOMAIN_DELAY_S`) and stays that way until 100 pages in a row load, then halves
   step by step. Sites known to limit crawlers get a longer wait from the start (`CRAWL_SLOW_SITES`).
 - **Sites take turns:** the crawler picks a site first, then that site's best waiting page. Among the sites whose
-  best page has the highest priority, the site whose pages are most often kept goes first, then the one visited
-  longest ago; one pick in four goes to the site visited longest ago whatever its record, so new sites still get
+  best page has the highest priority, the site that gave the most clean tokens per page opened goes first (tokens
+  of kept documents only, after the quality rules and dedup), then the one visited longest ago; one pick in four goes to the site visited longest ago whatever its record, so new sites still get
   tried. A site is never picked again before its wait between requests is over.
 - **Site limits from what a site gives:** a site may give `CRAWL_MAX_PER_DOMAIN` pages (500). After 50 pages, a
   site whose pages are mostly kept (40% or more) may give `CRAWL_HIGH_MAX_PER_DOMAIN` (20,000); after 100 pages, a

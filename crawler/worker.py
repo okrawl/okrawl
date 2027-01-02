@@ -82,7 +82,8 @@ class DomainScheduler:
     REFUSED_RETRY_S = 30 * 86400   # a site stopped for answering 401/403 is tried again after 30 days, same rules
     REFRESH_S = 30.0         # how often the list of sites with waiting pages and the site counts are re-read
     EXPLORE_EVERY = 4        # one pick in 4 goes to the site visited longest ago, so new sites still get tried
-    NEW_SITE_YIELD = 0.3     # share of kept pages assumed for a site with fewer than 20 pages opened
+    NEW_SITE_YIELD = 500     # clean tokens per opened page assumed for a site with fewer than 20 pages opened
+                             # (about the average of all sites on 2 Jan 2027)
 
     def __init__(self, delay_s: float, store: Store | None = None, settings: Settings | None = None):
         self.delay = delay_s
@@ -176,11 +177,12 @@ class DomainScheduler:
 
     # ---- picking ----
     def site_yield(self, domain: str) -> float:
-        """Share of the site's opened pages that were kept, to one decimal (NEW_SITE_YIELD below 20 pages)."""
+        """Clean tokens the site gave per page opened (kept documents only, after the quality rules and dedup),
+        rounded to 100 so sites that give about the same take turns. NEW_SITE_YIELD below 20 pages."""
         row = self.site_rows.get(domain)
         if row is None or row["pages"] < 20:
             return self.NEW_SITE_YIELD
-        return round(min(1.0, row["kept"] / row["pages"]), 1)
+        return round(row["kept_tokens"] / row["pages"], -2)
 
     def _refresh(self, store: Store) -> None:
         store.reclaim_leases()
@@ -191,8 +193,8 @@ class DomainScheduler:
     async def lease(self, store: Store, crawler_id: str):
         """Lease the next page: the best page of the site whose turn it is. None when no site is ready.
 
-        Among the sites whose best waiting page has the same priority (to one decimal), the site whose pages are
-        most often kept goes first, then the one visited longest ago. One pick in `EXPLORE_EVERY` ignores the
+        Among the sites whose best waiting page has the same priority (to one decimal), the site that gave the most
+        clean tokens per page opened goes first, then the one visited longest ago. One pick in `EXPLORE_EVERY` ignores the
         kept share, so sites never tried before still get their turn. The wait between requests to one site is
         unchanged: a site that was just visited is not ready again before its delay is over."""
         async with self.lock:
@@ -323,7 +325,8 @@ class Crawler:
 
         out = await self.pipe.process(res, self.id)
         self.store.finish(url, "done")
-        self.store.record_page(domain, kept=out.outcome == "kept")
+        kept = out.outcome == "kept"
+        self.store.record_page(domain, kept=kept, tokens=(out.est_tokens or 0) if kept else 0)
         title = excerpt = terms = None
         if out.extracted is not None:
             title, excerpt = make_excerpt(out.extracted.title, out.extracted.text)

@@ -580,9 +580,9 @@ def test_high_yield_sites_go_first_among_same_priority_but_new_sites_still_get_t
     from crawler.store import Store
     from crawler.worker import DomainScheduler
     st = Store(tmp_path / "crawl.sqlite")
-    for d, kept in (("good.com", 60), ("meh.com", 20)):
+    for d, kept, tokens in (("good.com", 60, 3000), ("meh.com", 20, 500)):   # 1,800 and 100 tokens per page
         for i in range(100):
-            st.record_page(d, kept=i < kept)
+            st.record_page(d, kept=i < kept, tokens=tokens if i < kept else 0)
     for d in ("good.com", "meh.com", "new.com"):
         for i in range(10):
             st.enqueue(f"https://{d}/p{i}", d, 1, 0.9, None)
@@ -599,4 +599,34 @@ def test_high_yield_sites_go_first_among_same_priority_but_new_sites_still_get_t
     got = asyncio.run(picks(4))
     assert got[:3] == ["good.com"] * 3 and got[3] != "good.com"   # one pick in 4 explores
     s.next_ok["good.com"] = time.time() + 2                       # still polite: a waiting site is skipped
-    assert asyncio.run(pick()) == "new.com"                       # unknown (0.3) before mostly rejected (0.2)
+    assert asyncio.run(pick()) == "new.com"                       # unknown (500 per page) before meh (100)
+
+
+def test_sites_are_ranked_by_clean_tokens_per_page_not_by_kept_share(tmp_path):
+    import asyncio
+    from crawler.store import Store
+    from crawler.worker import DomainScheduler
+    st = Store(tmp_path / "crawl.sqlite")
+    for i in range(100):
+        st.record_page("stats.io", kept=i < 90, tokens=250 if i < 90 else 0)     # 90% kept, 225 tokens per page
+        st.record_page("blog.org", kept=i < 40, tokens=3500 if i < 40 else 0)    # 40% kept, 1,400 tokens per page
+    for d in ("stats.io", "blog.org"):
+        st.enqueue(f"https://{d}/a", d, 1, 0.9, None)
+    s = DomainScheduler(0.0, st)
+    assert asyncio.run(s.lease(st, "cid"))["domain"] == "blog.org"
+    assert s.site_yield("blog.org") == 1400 and s.site_yield("stats.io") == 200
+
+
+def test_site_tokens_are_filled_from_stored_documents(tmp_path):
+    import sqlite3
+    from crawler.store import Store
+    path = tmp_path / "crawl.sqlite"
+    st = Store(path)
+    st.record_page("h.com", kept=True, tokens=10)
+    st.execute("INSERT INTO documents(url, domain, title, kind, text, words, est_tokens, relevance, judge, sha256, "
+               "crawler_id, fetched_at) VALUES ('https://h.com/1','h.com','t','html','x',1,1234,1,'lexicon','abc','c',0)")
+    st.close()
+    con = sqlite3.connect(path)   # a database from before the column existed
+    con.execute("ALTER TABLE sites DROP COLUMN kept_tokens")
+    con.commit(); con.close()
+    assert Store(path).site("h.com")["kept_tokens"] == 1234
