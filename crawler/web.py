@@ -34,7 +34,7 @@ MODEL_LADDER = [
     {"name": "OKrawl-4", "params": "1B", "tokens_needed": 10_000_000_000},
 ]
 
-PUBLIC_OUTCOMES = ("kept", "offtopic", "duplicate", "near_duplicate", "thin", "junk", "repetitive", "non_english",
+PUBLIC_OUTCOMES = ("kept", "offtopic", "listing", "duplicate", "near_duplicate", "thin", "junk", "repetitive", "non_english",
                    "error", "robots")
 
 
@@ -458,6 +458,8 @@ def merkle_proof(leaves: list[str], index: int) -> list[dict]:
 NOT_KEPT = {
     "offtopic": "Off-topic: the page was not enough about crypto.",
     "thin": "Too short: not enough text once menus and footers were removed.",
+    "listing": "A list of links to other pages (a tag, author or category page). Its links were followed, but the "
+               "page itself is not kept.",
     "duplicate": "A copy: the same text was already in the dataset.",
     "near_duplicate": "A near copy: almost the same text was already in the dataset.",
     "non_english": "Not in English.",

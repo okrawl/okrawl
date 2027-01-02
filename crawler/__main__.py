@@ -70,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
     sv.add_argument("--allow-origin", action="append", default=[],
                     help="origin allowed when the site is on another domain, e.g. https://okrawl.fun (repeatable)")
 
+    ul = sub.add_parser("unlist", help="take listing pages (tags, authors, categories) out of the dataset")
+    ul.add_argument("--apply", action="store_true", help="change the database (stop the crawler first)")
     rc = sub.add_parser("reclean", help="apply the quality rules to a not-yet-posted day's earlier pages")
     rc.add_argument("day", help="UTC day, YYYY-MM-DD")
     rc.add_argument("--apply", action="store_true", help="change the database (stop the crawler first)")
@@ -110,6 +112,10 @@ def main(argv: list[str] | None = None) -> int:
             pass
     elif a.cmd == "chain":
         return _chain(a, st)
+    elif a.cmd == "unlist":
+        from .unlist import unlist
+        res = unlist(Store(st.db_path), a.apply, st.data_dir)
+        print(json.dumps(res, indent=2))
     elif a.cmd == "reclean":
         from .pipeline import Pipeline
         from .reclean import reclean_day

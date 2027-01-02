@@ -796,3 +796,36 @@ def test_verify_finds_a_page_however_its_address_is_written(tmp_path):
         assert got["status"] == "kept" and got["url"] == "https://docs.example.org/guide/", asked
     r = v.lookup("https://site.io/old-start/")
     assert r["status"] == "kept" and r["parts"][0]["title"] == "Start" and r["redirected_from"] == "https://site.io/old-start/"
+
+
+def test_listing_pages_are_not_kept_and_old_ones_can_be_taken_out(tmp_path):
+    import asyncio, json
+    from crawler.unlist import unlist
+    store, pipe = _pipe(tmp_path)
+    text = ("Ethereum validators stake ETH and attest to blocks; rollups post transaction data to layer 1, and DeFi "
+            "protocols such as decentralized exchanges and lending markets settle on chain with smart contracts. ") * 6
+    tag = asyncio.run(pipe.process(_html("<p>" + text + "</p>")("https://news.example.io/tag/defi/"), "c1"))
+    art = asyncio.run(pipe.process(_html("<p>" + text.replace("Ethereum", "Bitcoin") + "</p>")(
+        "https://news.example.io/2026/12/defi-explained/"), "c1"))
+    assert tag.outcome == "listing" and tag.extracted is not None and art.outcome == "kept"
+    # a listing page kept before the rule existed
+    store.execute("INSERT INTO documents(url, domain, title, kind, text, words, est_tokens, relevance, judge, sha256, "
+                  "crawler_id, fetched_at) VALUES ('https://blog.example.io/author/alice/','blog.example.io',"
+                  "'Alice, Author at Example','html','x',1,50,1,'lexicon','ab12',"
+                  "'c1', 1798700000)")
+    dry = unlist(store, False, tmp_path)
+    assert dry["pages"] == 1 and dry["tokens"] == 50
+    assert store.query("SELECT COUNT(*) n FROM documents")[0]["n"] == 2        # report only
+    done = unlist(store, True, tmp_path)
+    assert done["pages"] == 1 and store.query("SELECT COUNT(*) n FROM documents")[0]["n"] == 1
+    gone = store.query("SELECT reason FROM rejected_documents WHERE url='https://blog.example.io/author/alice/'")
+    assert gone and gone[0]["reason"].startswith("a list of links")
+    record = json.loads(open(done["record"]).read())
+    assert record["pages"][0]["url"] == "https://blog.example.io/author/alice/" and "text" not in record["pages"][0]
+    # interrupted after the copy but before the delete: a second run finishes without copying it twice
+    store.execute("INSERT INTO documents(id, url, domain, title, kind, text, words, est_tokens, relevance, judge, "
+                  "sha256, crawler_id, fetched_at) SELECT id, url, domain, title, kind, text, words, est_tokens, "
+                  "relevance, judge, sha256, crawler_id, fetched_at FROM rejected_documents")
+    again = unlist(store, True, tmp_path)
+    assert again["pages"] == 1 and store.query("SELECT COUNT(*) n FROM documents")[0]["n"] == 1
+    assert store.query("SELECT COUNT(*) n FROM rejected_documents")[0]["n"] == 1

@@ -371,7 +371,8 @@ class Crawler:
 
         # queue links only from relevant pages (branching from off-topic pages wastes requests); seed pages are chosen
         # by hand, so their links are followed even when the page itself is only an index with little text ("thin")
-        follow = out.outcome in ("kept", "duplicate", "near_duplicate") or (depth == 0 and out.outcome == "thin")
+        # listing pages (tags, authors, categories) are not kept but lead to the articles, so their links count too
+        follow = out.outcome in ("kept", "duplicate", "near_duplicate", "listing") or (depth == 0 and out.outcome == "thin")
         if out.extracted and follow and depth < self.s.max_depth:
             rel = out.relevance or 0
             for href in out.extracted.links:

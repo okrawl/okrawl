@@ -22,6 +22,11 @@ seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extracti
   - *Menus, footers and cookie notices* are removed: a line seen on 5 or more earlier pages of the same site goes when
     it sits in a block of 3+ such lines or is a long sentence (disclaimers). Single headings and lines of code, tables
     or numbers stay. Line counts per site are kept in the `site_lines` table.
+  - *Listing pages:* tag, author and category pages and page 2, 3, ... of a list (`/tag/`, `/author/`, `/category/`,
+    `/page/N`, `?page=N`, or titles like "Topics tagged …", "… Author Archives", "… Archives - Site") are opened and
+    their links followed, but the page itself is not kept (`listing`). `/topics/` and `/archive/` are not included:
+    on many sites they hold real articles. `python -m crawler unlist [--apply]` takes listing pages kept before the
+    rule out of the dataset (to `rejected_documents`; posted days keep their proofs through `rewards/leaves/`).
   - *Data dumps:* a page where more than half of the characters are hex strings, addresses or numbers is dropped
     (`junk`).
   - *Other languages:* a page that is mostly non-Latin script, or where another language's common words outnumber

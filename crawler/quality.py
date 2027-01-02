@@ -48,6 +48,22 @@ def _is_junk_word(w: str) -> bool:
     return any(c.isdigit() for c in w) and bool(_NUM.match(w))
 
 
+# Listing pages (tag, author and category pages, page 2, 3, ... of a list) link to articles but are not articles:
+# they are opened and their links followed, but they are not kept. /topics/ and /archive/ are left out on purpose:
+# on many sites they hold real articles (e.g. bitcoinops.org/en/topics/).
+_LISTING_PATH = re.compile(r"/(tags?|authors?|categor(?:y|ies))/|/page/\d+/?$|[?&]page=\d+(?:&|$)", re.I)
+_LISTING_TITLE = re.compile(r"^(topics|posts|articles|stories|news) tagged\b|\bauthor at\b|\bauthor archives\b|"
+                            r"\barchives\s*[-|\u2013\u2014:]\s*\S|^latest .{1,60} topics\b", re.I)
+LISTING_REASON = "a list of links to other pages (tag, author or category page)"
+
+
+def is_listing(url: str, title: str | None) -> bool:
+    from urllib.parse import urlsplit
+    p = urlsplit(url)
+    where = p.path + ("?" + p.query if p.query else "")
+    return bool(_LISTING_PATH.search(where) or _LISTING_TITLE.search((title or "").strip()))
+
+
 def junk_share(text: str) -> float:
     """Share of non-space characters that sit in hex strings, 0x addresses, base58 addresses or plain numbers."""
     total = junk = 0

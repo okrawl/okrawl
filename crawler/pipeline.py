@@ -18,7 +18,7 @@ from .store import Store
 
 @dataclass
 class Outcome:
-    outcome: str  # kept | offtopic | duplicate | near_duplicate | thin | junk | repetitive | non_english | error
+    outcome: str  # kept | offtopic | listing | duplicate | near_duplicate | thin | junk | repetitive | non_english | error
     relevance: float | None = None
     est_tokens: int | None = None
     detail: str = ""
@@ -66,6 +66,9 @@ class Pipeline:
         verdict = await self.rel.score(ex.title, ex.text)
         if not verdict.keep(self.s.relevance_threshold):
             return Outcome("offtopic", verdict.score, detail=verdict.reason, extracted=ex)
+
+        if Q.is_listing(res.url, ex.title):   # its links are still followed (see worker), the page is not kept
+            return Outcome("listing", verdict.score, detail=Q.LISTING_REASON, extracted=ex)
 
         js = Q.junk_share(ex.text)
         if js > Q.JUNK_MAX_SHARE:
