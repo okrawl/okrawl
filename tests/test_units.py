@@ -630,3 +630,33 @@ def test_site_tokens_are_filled_from_stored_documents(tmp_path):
     con.execute("ALTER TABLE sites DROP COLUMN kept_tokens")
     con.commit(); con.close()
     assert Store(path).site("h.com")["kept_tokens"] == 1234
+
+
+def test_a_dead_browser_sends_the_page_back_and_stops_the_crawler(tmp_path):
+    import asyncio
+    from crawler.config import Settings
+    from crawler.store import Store
+    from crawler.worker import Crawler, DomainScheduler
+
+    class DeadBrowser:
+        is_connected = lambda self: False
+
+    class Ctx:
+        browser = DeadBrowser()
+
+    class F:
+        ctx = Ctx()
+        async def fetch(self, url):
+            raise RuntimeError("Page.goto: Target page, context or browser has been closed")
+        async def revive(self):
+            raise RuntimeError("browser has been closed")
+
+    st = Store(tmp_path / "crawl.sqlite")
+    for i in range(50):
+        st.enqueue(f"https://s{i}.org/", f"s{i}.org", 1, 0.9, None)
+    sched = DomainScheduler(0.0, st)
+    c = Crawler("cid", "x", st, None, F(), None, sched, Settings())
+    asyncio.run(c.run(asyncio.Event()))
+    assert c.health["browser_down"] and c.pages == 1                 # stopped after the first failure
+    assert st.query("SELECT COUNT(*) n FROM frontier WHERE state='queued'")[0]["n"] == 50   # nothing burned
+    assert st.query("SELECT COUNT(*) n FROM sites")[0]["n"] == 0                            # no site blamed

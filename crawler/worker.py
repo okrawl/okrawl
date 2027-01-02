@@ -8,7 +8,7 @@ import time
 import uuid
 
 from .config import Settings
-from .fetcher import BrowserPool, Fetcher
+from .fetcher import BrowserPool, Fetcher, _broken, browser_gone
 from .pipeline import Pipeline
 from .relevance import matched_terms
 from .robots import RobotsCache
@@ -232,9 +232,11 @@ class Rota:
     """Registered crawlers take turns on a fixed number of browsers (a thousand crawlers, a few browsers).
     Each page is credited to the crawler whose turn it is, so every crawler gets the same number of page opens."""
 
-    def __init__(self, specs: list[tuple[str, str, str | None]], refresh=None, every_s: float = 60.0):
+    def __init__(self, specs: list[tuple[str, str, str | None]], refresh=None, every_s: float = 60.0,
+                 start_id: str | None = None):
         self.specs = specs
-        self.i = 0
+        # a restart continues with the crawler whose turn was next, so the planned restarts favour no one
+        self.i = next((k for k, sp in enumerate(specs) if sp[0] == start_id), 0)
         # `refresh` returns the current list: crawlers started on chain join, stopped ones leave, without a restart
         self.refresh, self.every_s = refresh, every_s
         self._checked = time.monotonic()
@@ -263,11 +265,16 @@ class Crawler:
         self.store, self.pipe, self.fetcher, self.robots, self.sched, self.s = store, pipeline, fetcher, robots, sched, settings
         self.allowed_domains = allowed_domains  # None = no domain restriction
         self.pages = 0
+        # shared by all crawlers of the process: set when the browser is gone, so the process stops and systemd
+        # starts it again with a fresh browser instead of failing every page in the queue
+        self.health: dict = {"browser_down": False}
+        self._stop: asyncio.Event | None = None
 
     async def _next(self):
         return await self.sched.lease(self.store, self.id)
 
     async def run(self, stop: asyncio.Event, max_pages: int | None = None) -> None:
+        self._stop = stop
         if self.rota is None:
             self.store.set_crawler_status(self.id, "running")
         idle_rounds = 0
@@ -306,6 +313,21 @@ class Crawler:
         try:
             res = await self.fetcher.fetch(url)
         except Exception as e:
+            if _broken(e):
+                # not the page's fault: it goes back to the queue and the site is not counted against
+                self.store.finish(url, "queued")
+                try:
+                    if browser_gone(self.fetcher):
+                        raise RuntimeError("browser gone")
+                    await self.fetcher.revive()   # only this crawler's context was closed: open a new one
+                    self.store.log_event(self.id, url, "error", detail="browser context closed; reopened")
+                except Exception:  # noqa: BLE001
+                    self.store.log_event(self.id, url, "error", detail="browser stopped; crawler restarting")
+                    log.error("the browser is gone (driver out of memory?): stopping so the service restarts")
+                    self.health["browser_down"] = True
+                    if self._stop is not None:
+                        self._stop.set()
+                return
             self.store.finish(url, "failed")
             self.store.record_page(domain)
             self.store.log_event(self.id, url, "error", detail=f"fetch: {str(e)[:160]}")
@@ -387,6 +409,7 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
     pool = BrowserPool(settings)
     await pool.start()
     stop = asyncio.Event()
+    health = {"browser_down": False}
     crawlers: list[Crawler] = []
     specs: list[tuple[str, str, str | None]] = []
     for i in range(n_crawlers):
@@ -412,7 +435,8 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
         specs = current_specs()
     rota = None
     if include_registered or workers:
-        rota = Rota(specs, refresh_specs if include_registered else None) if specs else None
+        rota = Rota(specs, refresh_specs if include_registered else None,
+                    start_id=store.meta_get("rota_next_id")) if specs else None
         # with `workers` set, all browsers are used even when there are fewer crawlers than browsers
         n_workers = max(1, workers) if workers else max(1, min(n_crawlers or 1, len(specs) or 1))
         for cid, _, _ in specs:
@@ -424,6 +448,7 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
             cid, name, _ = specs[i % len(specs)]
             fetcher = Fetcher(await pool.new_context(), settings, pool.new_context)
             crawlers.append(Crawler(cid, name, store, pipe, fetcher, robots, sched, settings, allowed, rota))
+            crawlers[-1].health = health
         tasks = [asyncio.create_task(c.run(stop, max_pages_each)) for c in crawlers]
         if duration_s:
             done, _ = await asyncio.wait(tasks, timeout=duration_s)
@@ -431,6 +456,8 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
         await asyncio.gather(*tasks, return_exceptions=True)
     finally:
         if rota is not None:
+            if rota.specs:
+                store.meta_set("rota_next_id", rota.specs[rota.i % len(rota.specs)][0])
             for cid, _, _ in rota.specs:
                 store.set_crawler_status(cid, "idle")
         for c in crawlers:
@@ -440,6 +467,10 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
             await robots.aclose()
         if llm:
             await llm.aclose()
+    if health["browser_down"]:
+        store.close()
+        raise RuntimeError("the browser stopped (Playwright's driver out of memory?); exiting so systemd restarts "
+                           "the crawler with a fresh browser")
     stats = store.stats()
     store.close()
     return stats

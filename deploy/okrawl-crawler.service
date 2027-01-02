@@ -8,10 +8,13 @@ User=okrawl
 Group=okrawl
 WorkingDirectory=/opt/okrawl
 EnvironmentFile=/etc/okrawl.env
-# The program exits when the queue is empty; systemd restarts it a minute later and it continues from new links.
-ExecStart=/bin/sh -c 'exec /opt/okrawl/.venv/bin/python -m crawler -v run --seeds /opt/okrawl/seeds.txt --crawlers "${OKRAWL_CRAWLERS}" --names "${OKRAWL_NAMES}" --include-registered --workers "${OKRAWL_WORKERS}"'
+# The program exits when the queue is empty, when its browser is gone, and after 2 hours (--duration 7200): a fresh
+# start keeps Playwright's driver from running out of memory, which stopped every browser three times on 2 Jan 2027.
+# systemd starts it again 15 s later and it continues where it stopped.
+Environment=NODE_OPTIONS=--max-old-space-size=4096
+ExecStart=/bin/sh -c 'exec /opt/okrawl/.venv/bin/python -m crawler -v run --seeds /opt/okrawl/seeds.txt --crawlers "${OKRAWL_CRAWLERS}" --names "${OKRAWL_NAMES}" --include-registered --workers "${OKRAWL_WORKERS}" --duration 7200'
 Restart=always
-RestartSec=60
+RestartSec=15
 # keep a Chromium memory leak from locking up the server
 MemoryMax=16G
 NoNewPrivileges=true

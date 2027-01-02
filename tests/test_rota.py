@@ -39,3 +39,10 @@ def test_rota_refreshes_at_most_every_interval():
     for _ in range(50):
         rota.next()
     assert calls["n"] == 0
+
+
+def test_rota_continues_where_it_stopped_after_a_restart():
+    specs = [("a", "a", None), ("b", "b", None), ("c", "c", None)]
+    assert [Rota(specs, start_id="b").next()[0] for _ in range(1)] == ["b"]
+    r = Rota(specs, start_id="gone")   # a crawler that stopped meanwhile: start from the first
+    assert [r.next()[0] for _ in range(4)] == ["a", "b", "c", "a"]

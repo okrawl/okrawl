@@ -90,6 +90,15 @@ def _broken(e: Exception) -> bool:
     return "crash" in m or "closed" in m
 
 
+def browser_gone(fetcher: "Fetcher") -> bool:
+    """The whole browser is gone, e.g. Playwright's driver ran out of memory: every page would fail from now on."""
+    try:
+        b = fetcher.ctx.browser
+        return b is None or not b.is_connected()
+    except Exception:  # noqa: BLE001  (the driver itself is gone)
+        return True
+
+
 class Fetcher:
     """Each crawler gets its own browser context (cookies, cache).
 
@@ -104,6 +113,18 @@ class Fetcher:
         self._crashed = False
         self._new_context = new_context
         self._used = 0  # pages opened with the current context
+
+    async def revive(self) -> None:
+        """Replace a closed browser context with a fresh one (raises when the browser itself is gone)."""
+        if self._new_context is None:
+            raise RuntimeError("no way to open a new browser context")
+        fresh = await self._new_context()
+        old, self.ctx, self._used = self.ctx, fresh, 0
+        self.page = None
+        try:
+            await old.close()
+        except Exception:  # noqa: BLE001  (already closed)
+            pass
 
     async def _recycle_if_due(self) -> None:
         if not self._new_context or self.s.recycle_pages <= 0 or self._used < self.s.recycle_pages:
