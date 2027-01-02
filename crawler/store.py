@@ -314,6 +314,10 @@ class Store:
                 (crawler_id, time.time(), row["url"]))
             return row
 
+    def best_queued(self, domain: str) -> float | None:
+        """Priority of the site's best waiting page (None when it has none)."""
+        return self.query("SELECT MAX(priority) FROM frontier WHERE domain=? AND state='queued'", (domain,))[0][0]
+
     def sites(self) -> dict[str, sqlite3.Row]:
         return {r["domain"]: r for r in self.query("SELECT * FROM sites")}
 

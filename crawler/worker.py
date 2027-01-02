@@ -47,6 +47,9 @@ def _retry_after_s(value: str | None) -> float | None:
         return None
 
 
+SEED_PRIORITY = 2.0   # start pages from seeds.txt: chosen by hand, so read even on a site past its page limit
+
+
 def refuses_us(row) -> bool:
     """The site answered almost every page with 401 or 403."""
     return row is not None and row["pages"] >= 20 and row["refused"] >= 0.9 * row["pages"]
@@ -216,13 +219,20 @@ class DomainScheduler:
                         best, best_key = d, key
                 if best is None:
                     return None
-                if self.over_limit(best):
+                if self.over_limit(best) and self.queued[best] < SEED_PRIORITY:
+                    # a site past its limit is read no further, except for start pages added by hand (seeds.txt)
                     del self.queued[best]
                     continue
                 row = store.lease_from(best, crawler_id)
                 if row is None:
                     del self.queued[best]
                     continue
+                if row["priority"] >= SEED_PRIORITY:   # the site's next page may not be a seed: re-read its best
+                    nxt = store.best_queued(best)
+                    if nxt is None:
+                        del self.queued[best]
+                    else:
+                        self.queued[best] = nxt
                 self.busy.add(best)
                 self.last_visit[best] = time.time()
                 return row
@@ -397,7 +407,7 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
     for s in seeds:
         u = normalize(s)
         if u:
-            store.enqueue(u, domain_of(u), 0, 2.0, "seed")
+            store.enqueue(u, domain_of(u), 0, SEED_PRIORITY, "seed")
     allowed = {domain_of(normalize(s)) for s in seeds if normalize(s)} if same_domain_only else None
 
     llm = None

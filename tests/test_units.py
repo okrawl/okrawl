@@ -739,3 +739,19 @@ def test_a_dead_browser_sends_the_page_back_and_stops_the_crawler(tmp_path):
     assert c.health["browser_down"] and c.pages == 1                 # stopped after the first failure
     assert st.query("SELECT COUNT(*) n FROM frontier WHERE state='queued'")[0]["n"] == 50   # nothing burned
     assert st.query("SELECT COUNT(*) n FROM sites")[0]["n"] == 0                            # no site blamed
+
+
+def test_a_seed_is_read_even_on_a_site_past_its_limit(tmp_path):
+    import asyncio
+    from crawler.store import Store
+    from crawler.worker import SEED_PRIORITY, DomainScheduler
+    st = Store(tmp_path / "crawl.sqlite")
+    for i in range(600):
+        st.record_page("big.com", kept=i < 100)          # past its 500-page limit
+    st.enqueue("https://big.com/found", "big.com", 2, 0.9, None)
+    st.enqueue("https://big.com/our-docs", "big.com", 0, SEED_PRIORITY, "seed")
+    s = DomainScheduler(0.0, st)
+    row = asyncio.run(s.lease(st, "cid"))
+    assert row["url"] == "https://big.com/our-docs"
+    s.busy.clear()
+    assert asyncio.run(s.lease(st, "cid")) is None        # its other pages still wait

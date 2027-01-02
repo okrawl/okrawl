@@ -48,7 +48,8 @@ seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extracti
   site whose pages are mostly kept (40% or more) may give `CRAWL_HIGH_MAX_PER_DOMAIN` (20,000); after 100 pages, a
   site whose pages are mostly rejected (under 10% kept) stops at `CRAWL_LOW_MAX_PER_DOMAIN` (200). A site that
   answers almost every page with 401 or 403 is left alone for 30 days, then tried again with the same rules. The
-  counts live in the `sites` table.
+  counts live in the `sites` table. Start pages from `seeds.txt` are read even on a site past its limit (they are
+  chosen by hand); the site's other pages still wait.
 - **Light pages:** images, video, audio, fonts and subtitles are never downloaded, and requests to known ad,
   analytics, chat-widget and cookie-pop-up hosts are not sent (`CRAWL_BLOCK_TRACKERS=0` turns that off). Each
   browser context is replaced every `CRAWL_RECYCLE_PAGES` pages (50) so memory stays flat.

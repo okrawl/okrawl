@@ -1,0 +1,8 @@
+# OKrawl's own crawler reads only the pages of this site that explain the project. The home page, crawler profiles
+# and the API show live data and other sites' excerpts, which do not belong in a training set. Other crawlers: no rules.
+User-agent: OKrawlBot
+Allow: /ask
+Allow: /verify
+Allow: /bots.html
+Allow: /about
+Disallow: /

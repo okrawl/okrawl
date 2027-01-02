@@ -107,3 +107,13 @@ https://csrc.nist.gov/pubs/fips/204/final
 https://csrc.nist.gov/pubs/fips/205/final
 https://pq.ethereum.org/
 https://openquantumsafe.org/
+
+# OKrawl itself: the pages that explain the project (okrawl.fun/robots.txt keeps our crawler off the live-data pages)
+https://okrawl.fun/ask
+https://okrawl.fun/verify
+https://okrawl.fun/bots.html
+https://github.com/okrawl/okrawl
+https://github.com/okrawl/okrawl/blob/main/docs/crawler.md
+https://github.com/okrawl/okrawl/blob/main/contracts/README.md
+https://github.com/okrawl/okrawl/blob/main/training/README.md
+https://huggingface.co/okrawl/OKrawl-1.1
