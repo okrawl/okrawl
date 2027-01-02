@@ -1,5 +1,6 @@
 # Data, backups and training outputs (never committed)
 backups/
+web/models/
 data/
 runs/
 
@@ -24,3 +25,6 @@ contracts/deployments/localhost.json
 *.pem
 secrets/
 
+# compressed copies of the browser engine, made at deploy time
+web/vendor/*/*.br
+web/vendor/*/*.gz

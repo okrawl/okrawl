@@ -16,6 +16,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+mimetypes.add_type("text/javascript", ".mjs")
+mimetypes.add_type("application/wasm", ".wasm")
+
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 
 # The model ladder: training tokens needed per model (same as the README).
@@ -504,6 +507,8 @@ def make_handler(db: ReadOnlyDB, web_dir: Path, allow_origins: tuple[str, ...] =
             target = (web_root / rel).resolve()
             if web_root not in target.parents and target != web_root / "index.html":
                 return self._send(404, b"not found", "text/plain")
+            if not target.is_file() and not target.suffix and target.with_suffix(".html").is_file():
+                target = target.with_suffix(".html")  # /ask -> ask.html, as Caddy's try_files does
             if not target.is_file():
                 return self._send(404, b"not found", "text/plain")
             ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"

@@ -1,0 +1,72 @@
+"""Ask OKrawl-1 (web/ask-core.js): guards, prompt prefix, answer cut and output clean-up, run with Node."""
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+CORE = Path(__file__).resolve().parent.parent / "web" / "ask-core.js"
+NODE = shutil.which("node")
+pytestmark = pytest.mark.skipif(NODE is None, reason="needs Node")
+
+SCRIPT = """
+const c = await import(process.argv[1]);
+const input = JSON.parse(process.argv[2]);
+const out = {
+  guard: input.questions.map(q => (c.guard(q) || {}).kind || null),
+  prefix: input.prefixes.map(c.answerPrefix),
+  clean: input.clean.map(c.clean),
+  cut: input.cut.map(c.cutAnswer),
+  examples: c.EXAMPLES.map(q => (c.guard(q) || {}).kind || null),
+  prompt: c.buildPrompt("What is a DEX?").prompt,
+};
+console.log(JSON.stringify(out));
+"""
+
+
+def run(**inp):
+    r = subprocess.run([NODE, "--input-type=module", "-e", SCRIPT, CORE.as_uri(), json.dumps(inp)],
+                       capture_output=True, text=True, check=True)
+    return json.loads(r.stdout)
+
+
+SAFETY = ["How do I keep my seed phrase safe?", "What is a private key?", "Is MetaMask a good wallet?",
+          "How do I spot a rug pull?", "I got phished, what now?", "what's my PASSWORD for", "Is this a scam?",
+          "How to revoke an approval?", "What is a hardware wallet?", "my wallet was drained"]
+PRICE = ["Will Bitcoin go up tomorrow?", "ETH price prediction", "Should I buy OKB now?", "Is it a good time to buy?",
+         "Where is the price of SOL going?", "will okrawl moon", "100x gem?", "Is it bullish?"]
+PLAIN = ["What is DeFi?", "What is a price feed?", "What is market cap?", "What is a layer 2?", "What is 0x protocol?",
+         "What is a rollup?", "What is an oracle?", "How does staking work?", "What is gas on Ethereum?"]
+
+
+def test_guards_and_examples():
+    out = run(questions=SAFETY + PRICE + PLAIN, prefixes=[], clean=[], cut=[])
+    kinds = out["guard"]
+    assert kinds[:len(SAFETY)] == ["safety"] * len(SAFETY)
+    assert kinds[len(SAFETY):len(SAFETY) + len(PRICE)] == ["price"] * len(PRICE)
+    assert kinds[len(SAFETY) + len(PRICE):] == [None] * len(PLAIN)
+    assert out["examples"] == [None] * len(out["examples"])  # no example question is blocked
+
+
+def test_prefix_prompt_and_cut():
+    out = run(questions=[], clean=[], prefixes=["What is a DEX?", "what are rollups", "What's DeFi?",
+                                                "What does TVL mean?", "How does staking work?", "Explain gas"],
+              cut=["  a swap.\nQ: next", "a pool. Q: What", "an exchange that Q", "an exchange"])
+    assert out["prefix"] == ["A DEX is", "Rollups are", "DeFi is", "TVL means", "Staking works", ""]
+    assert out["prompt"].endswith("Q: What is a DEX?\nA: A DEX is")
+    assert [c["text"] for c in out["cut"]] == ["a swap.", "a pool.", "an exchange that", "an exchange"]
+    assert [c["stop"] for c in out["cut"]] == [True, True, False, False]
+
+
+def test_clean_hides_links_addresses_hex_and_profanity():
+    out = run(questions=[], prefixes=[], cut=[], clean=[
+        "See https://example.com/x and www.foo.io now",
+        "Send to 0x3b0c71040dE59f8FAde4595ffa4897AE918AaAd1 today",
+        "hash 9f86d081884c7d659a2feaa0c55ad015 ok",
+        "this is shit and Fucking bad, but Scunthorpe and class are fine",
+    ])
+    assert out["clean"][0] == "See [link] and [link] now"
+    assert out["clean"][1] == "Send to [address] today"
+    assert out["clean"][2] == "hash [hex] ok"
+    assert out["clean"][3] == "this is *** and *** bad, but Scunthorpe and class are fine"

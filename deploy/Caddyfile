@@ -23,10 +23,14 @@ okrawl.fun {
 	# the site's static files
 	handle {
 		root * /opt/okrawl/web
-		@longcache path /fonts/* /vendor/*
+		# vendor files and models carry their version in the path, so they never change
+		@longcache path /fonts/* /vendor/* /models/*
 		header @longcache Cache-Control "public, max-age=31536000, immutable"
 		try_files {path} {path}.html
-		file_server
+		# the browser model (web/models, ~27 MB) is sent as its .br/.gz copy made at deploy time
+		file_server {
+			precompressed br gzip
+		}
 	}
 }
 

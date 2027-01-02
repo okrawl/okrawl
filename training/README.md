@@ -105,6 +105,22 @@ read -r -s -p "Hugging Face token: " HF_TOKEN && export HF_TOKEN && echo
 python -m training upload runs/okrawl-1/hf --repo okrawl/OKrawl-1
 ```
 
+## 5. The browser version (okrawl.fun/ask)
+
+`okrawl.fun/ask` runs the model in the visitor's browser with onnxruntime-web (vendored in `web/vendor/`); no
+server does any inference. `training/export_onnx.py` turns the Hugging Face folder into a ~27 MB ONNX file with
+4-bit weights (the install line is at the top of the script):
+
+```bash
+python training/export_onnx.py runs/okrawl-1/hf web/models/okrawl-1-q4
+cd web/models/okrawl-1-q4 && for f in model.onnx tokenizer.json; do gzip -9 -k -f $f; brotli -q 11 -k -f $f; done
+```
+
+`web/models/` is not committed (the weights are on Hugging Face); it is copied to the server with the rest of the
+site, and Caddy sends the `.br`/`.gz` copies. A new model goes in a new folder (e.g. `okrawl-1.1-q4`) and
+`MODEL.base` in `web/ask-worker.js` points to it, because files under `/models/` are cached for a year.
+The page's prompt, sampling settings, safety and price guards and output clean-up are in `web/ask-core.js`.
+
 ## About the test
 
 `training/bench/crypto_mcq.jsonl` holds 40 multiple-choice crypto questions. The model scores each answer's

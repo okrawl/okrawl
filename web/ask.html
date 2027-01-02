@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ask OKrawl-1 · OKrawl</title>
+<meta name="description" content="Ask OKrawl-1, a tiny 42M language model trained from scratch on crypto text our crawlers read. It runs entirely in your browser.">
+<meta property="og:title" content="Ask OKrawl-1">
+<meta property="og:description" content="A tiny 42M model trained from scratch on what our crawlers read. It runs in your browser. It makes things up.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon-180.png">
+<link rel="modulepreload" href="ask-core.js">
+<style>
+@font-face{font-family:"Space Grotesk";font-weight:400;font-display:swap;src:url(fonts/space-grotesk-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:500;font-display:swap;src:url(fonts/space-grotesk-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"Space Grotesk";font-weight:700;font-display:swap;src:url(fonts/space-grotesk-latin-700-normal.woff2) format("woff2")}
+:root{
+  --black:#000;--white:#fff;--grey-1:#1C1C1C;--grey-2:#3A3A3A;--grey-3:#8E8E8E;--grey-4:#C4C4C4;
+  --pad:clamp(16px,4vw,56px);
+}
+*{box-sizing:border-box}
+html{background:var(--black);color:var(--white)}
+body{margin:0;background:var(--black);font-family:"Space Grotesk",system-ui,sans-serif;font-size:16px;line-height:1.5}
+a{color:var(--white);text-underline-offset:3px}
+a:hover{color:var(--grey-4)}
+:focus-visible{outline:2px solid var(--white);outline-offset:3px}
+h1,h2{margin:0;font-weight:700;letter-spacing:-0.02em}
+[hidden]{display:none!important}
+.wrap{max-width:860px;margin:0 auto;padding:0 var(--pad)}
+.top{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:22px 0;border-bottom:1px solid var(--grey-1)}
+.brand{display:flex;align-items:center;gap:12px;font-size:26px;font-weight:700;letter-spacing:-0.02em;text-decoration:none;color:var(--white)}
+.brand .rest{color:var(--grey-3)}
+.top .meta{margin-left:auto;display:flex;gap:22px;flex-wrap:wrap;align-items:center;color:var(--grey-3);font-size:15px}
+
+.head{padding:40px 0 22px}
+.head h1{font-size:clamp(40px,7vw,72px);line-height:1}
+.head p{color:var(--grey-3);margin:14px 0 0;max-width:60ch}
+.note{border:1px solid var(--grey-2);border-radius:12px;padding:14px 18px;margin:0 0 18px;color:var(--grey-4);font-size:15px}
+.note b{color:var(--white);font-weight:500}
+
+form{display:flex;gap:10px}
+input[type=text]{flex:1;min-width:0;height:52px;padding:0 18px;border-radius:999px;border:1px solid var(--grey-2);background:var(--black);color:var(--white);font:inherit;font-size:17px}
+input[type=text]:focus{outline:none;border-color:var(--white)}
+input[type=text]::placeholder{color:var(--grey-3)}
+button{font:inherit;cursor:pointer}
+.ask{height:52px;padding:0 26px;border-radius:999px;border:0;background:var(--white);color:var(--black);font-weight:500;flex:none}
+.ask:hover{background:var(--grey-4)}
+.ask:disabled{background:var(--grey-2);color:var(--grey-3);cursor:default}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0;padding:0;list-style:none}
+.examples button{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--grey-4);font-size:14px}
+.examples button:hover{border-color:var(--white);color:var(--white)}
+.examples button:disabled{opacity:.5;cursor:default}
+
+.load{margin-top:18px;font-size:14px;color:var(--grey-3)}
+.meter{position:relative;height:4px;background:var(--grey-1);border-radius:2px;overflow:hidden;margin-top:8px}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:var(--white);transition:width .2s}
+.err{margin-top:18px;color:var(--white);border:1px solid var(--white);border-radius:12px;padding:12px 16px;font-size:15px}
+
+.chat{margin:34px 0 0;padding:0;list-style:none}
+.turn{padding:22px 0;border-top:1px solid var(--grey-1)}
+.turn .q{font-weight:500;font-size:18px;overflow-wrap:anywhere}
+.turn .a{margin-top:10px;font-size:18px;color:var(--grey-4);overflow-wrap:anywhere;min-height:1.5em}
+.turn .a.wait::after{content:"▍";color:var(--grey-3);animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.turn .a.wait::after{animation:none}.meter i{transition:none}}
+.turn .guard{margin-top:10px;border:1px solid var(--grey-2);border-radius:12px;padding:12px 16px;color:var(--white);font-size:16px}
+.turn .foot{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px;font-size:13px;color:var(--grey-3)}
+.turn .share{margin-left:auto;height:32px;padding:0 14px;border-radius:999px;border:1px solid var(--grey-2);background:transparent;color:var(--white);font-size:13px}
+.turn .share:hover{border-color:var(--white)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:calc(100% - 32px);background:var(--white);color:var(--black);padding:10px 16px;border-radius:999px;font-size:14px;font-weight:500}
+
+.about{margin:44px 0 0;padding:26px 0 8px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
+.about h2{font-size:20px;color:var(--white);margin-bottom:8px}
+.about p{margin:8px 0;max-width:64ch}
+footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:32px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
+@media (max-width:560px){
+  form{flex-direction:column}
+  input[type=text]{flex:none;width:100%}
+  .ask{width:100%}
+  .turn .q,.turn .a{font-size:17px}
+  .top .meta{gap:14px;font-size:14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="brand" href="/" aria-label="OKrawl home">
+      <svg width="40" height="36" viewBox="6 23 108 96" aria-hidden="true"><use href="#bot"/></svg>
+      <span>OK<span class="rest">rawl</span></span>
+    </a>
+    <div class="meta">
+      <a href="bots.html" style="color:var(--white)">Run a crawler</a>
+      <a href="/">Live map</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="head">
+      <h1>Ask OKrawl-1</h1>
+      <p>Our first model, trained from scratch on the crypto text our crawlers read. It runs entirely in your browser: your questions are never sent anywhere.</p>
+    </div>
+
+    <p class="note"><b>OKrawl-1 is a tiny 42M model trained only on what our crawlers read. It makes things up. OKrawl-2 will be bigger.</b></p>
+
+    <form id="form" autocomplete="off">
+      <input type="text" id="q" name="q" maxlength="200" placeholder="Ask about a crypto term" aria-label="Your question" enterkeyhint="send">
+      <button class="ask" id="ask" type="submit">Ask</button>
+    </form>
+    <ul class="examples" id="examples" aria-label="Example questions"></ul>
+
+    <div class="load" id="load" hidden aria-live="polite">
+      <span id="load-text">Downloading OKrawl-1</span>
+      <div class="meter" role="progressbar" aria-label="Model download" aria-valuemin="0" aria-valuemax="100" id="load-meter"><i id="load-bar"></i></div>
+    </div>
+    <div class="err" id="err" hidden role="alert"></div>
+
+    <ol class="chat" id="chat" aria-live="polite"></ol>
+
+    <section class="about" aria-labelledby="about-h">
+      <h2 id="about-h">How this works</h2>
+      <p>The first question downloads the model once (about 25 MB), then your browser runs it with no server involved. Answers are written one word at a time, with a little randomness, so the same question can get a different answer.</p>
+      <p>At 42 million parameters and 100 million training tokens, OKrawl-1 has learned how crypto text sounds much better than what is true. Questions about keeping funds safe and about prices are not sent to the model. Links, addresses and long hex strings in answers are hidden.</p>
+      <p>Weights, tokenizer and model card: <a href="https://huggingface.co/okrawl/OKrawl-1" rel="noopener">huggingface.co/okrawl/OKrawl-1</a>. The next models are trained as the dataset grows: see the <a href="/#ladder-h">road to the next model</a>.</p>
+    </section>
+  </main>
+
+  <footer>
+    <span>OKrawl</span>
+    <a href="https://x.com/okrawl" rel="noopener">X: @okrawl</a>
+    <a href="https://huggingface.co/okrawl" rel="noopener">Hugging Face</a>
+    <a href="https://github.com/okrawl/okrawl" rel="noopener">GitHub</a>
+    <a href="/">Live map</a>
+  </footer>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <g id="bot">
+      <g fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M 38 54 L 24 42 L 18 48"/><path d="M 36 66 L 18 64 L 12 72"/><path d="M 40 78 L 28 90 L 30 100"/>
+        <path d="M 82 54 L 96 42 L 102 48"/><path d="M 84 66 L 102 64 L 108 72"/><path d="M 80 78 L 92 90 L 90 100"/>
+      </g>
+      <circle cx="60" cy="64" r="25" fill="#fff"/><circle cx="60" cy="60" r="11" fill="#000"/><circle cx="64" cy="57" r="4.5" fill="#fff"/>
+    </g>
+  </defs>
+</svg>
+
+<script type="module">
+import { guard, clean, EXAMPLES, ANSWER_FOOTNOTE } from "./ask-core.js";
+
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+let worker = null, ready = false, busy = false, nextId = 0;
+const pending = new Map();   // id -> { a: element, q: question }
+
+function startWorker() {
+  if (worker) return;
+  worker = new Worker(new URL("./ask-worker.js", import.meta.url), { type: "module" });
+  $("load").hidden = false;
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "progress") {
+      const pct = Math.min(100, Math.round(100 * m.loaded / m.total));
+      $("load-bar").style.width = pct + "%";
+      $("load-meter").setAttribute("aria-valuenow", String(pct));
+      $("load-text").textContent = m.stage === "starting" ? "Starting the model…" : `Downloading OKrawl-1 · ${pct}% (only the first time)`;
+    } else if (m.type === "ready") {
+      ready = true; $("load").hidden = true;
+    } else if (m.type === "token" || m.type === "done") {
+      const p = pending.get(m.id); if (!p) return;
+      const text = clean(((m.prefix ? m.prefix + " " : "") + m.text).trim());
+      p.a.textContent = text;
+      if (m.type === "done") {
+        p.a.classList.remove("wait");
+        if (!m.text) p.a.textContent = "(OKrawl-1 had nothing to say. Try asking another way.)";
+        p.answer = p.a.textContent;
+        p.shareBtn.hidden = !m.text;
+        pending.delete(m.id); setBusy(false); $("q").focus({ preventScroll: true });
+      }
+    } else if (m.type === "error") {
+      const p = pending.get(m.id);
+      if (p) { p.turn.remove(); pending.delete(m.id); }
+      worker.terminate(); worker = null; ready = false;
+      $("load").hidden = true;
+      $("err").hidden = false;
+      $("err").textContent = "OKrawl-1 could not start in this browser. Try again, or use a recent Chrome, Safari, Firefox or Edge. (" + m.message + ")";
+      setBusy(false);
+    }
+  };
+}
+
+function setBusy(b) {
+  busy = b;
+  $("ask").disabled = b;
+  for (const btn of $("examples").querySelectorAll("button")) btn.disabled = b;
+}
+
+function addTurn(question) {
+  const turn = el("li", "turn");
+  turn.append(el("div", "q", clean(question)));
+  $("chat").append(turn);
+  return turn;
+}
+
+function ask(question) {
+  question = question.trim().replace(/\s+/g, " ").slice(0, 200);
+  if (!question || busy) return;
+  $("err").hidden = true;
+  $("q").value = "";
+  const turn = addTurn(question);
+  const g = guard(question);
+  if (g) {   // safety or price question: the model is not run
+    turn.append(el("div", "guard", g.note));
+    turn.scrollIntoView({ block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    return;
+  }
+  const a = el("div", "a wait");
+  const foot = el("div", "foot");
+  foot.append(el("span", null, ANSWER_FOOTNOTE));
+  const shareBtn = el("button", "share", "Share"); shareBtn.type = "button"; shareBtn.hidden = true;
+  foot.append(shareBtn);
+  turn.append(a, foot);
+  const id = nextId++;
+  const p = { a, turn, shareBtn, q: question, answer: "" };
+  shareBtn.onclick = () => share(p.q, p.answer);
+  pending.set(id, p);
+  setBusy(true);
+  startWorker();
+  worker.postMessage({ type: "ask", id, question });
+  turn.scrollIntoView({ block: "nearest" });
+}
+
+$("form").addEventListener("submit", (e) => { e.preventDefault(); ask($("q").value); });
+for (const q of EXAMPLES) {
+  const li = el("li"); const b = el("button", null, q); b.type = "button";
+  b.onclick = () => ask(q); li.append(b); $("examples").append(li);
+}
+
+// ------------------------------------------------------------ share image (1200 x 675, for X)
+
+function wrapLines(ctx, text, width, maxLines) {
+  const words = text.split(/\s+/), lines = [];
+  let line = "";
+  for (const w of words) {
+    const t = line ? line + " " + w : w;
+    if (ctx.measureText(t).width <= width || !line) line = t;
+    else { lines.push(line); line = w; }
+  }
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    let last = lines[maxLines - 1];
+    while (ctx.measureText(last + "…").width > width && last.includes(" ")) last = last.slice(0, last.lastIndexOf(" "));
+    lines[maxLines - 1] = last + "…";
+  }
+  return lines;
+}
+
+function drawMark(ctx, x, y, s) {   // the OKrawl spider, from the site's logo paths (viewBox 6 23 108 96)
+  ctx.save(); ctx.translate(x, y); ctx.scale(s, s); ctx.translate(-6, -23);
+  ctx.strokeStyle = "#fff"; ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const d of ["M38 54L24 42L18 48", "M36 66L18 64L12 72", "M40 78L28 90L30 100",
+                   "M82 54L96 42L102 48", "M84 66L102 64L108 72", "M80 78L92 90L90 100"]) ctx.stroke(new Path2D(d));
+  const dot = (cx, cy, r, c) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); };
+  dot(60, 64, 25, "#fff"); dot(60, 60, 11, "#000"); dot(64, 57, 4.5, "#fff");
+  ctx.restore();
+}
+
+async function shareImage(question, answer) {
+  const W = 1200, H = 675, P = 72;
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const ctx = c.getContext("2d");
+  const F = '"Space Grotesk", system-ui, sans-serif';
+  await Promise.all(["500 36px", "700 44px", "400 24px"].map(f => document.fonts.load(`${f} "Space Grotesk"`)));
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  drawMark(ctx, P, 56, 0.5);
+  ctx.textBaseline = "alphabetic";
+  ctx.font = `700 34px ${F}`; ctx.fillStyle = "#fff"; ctx.fillText("OK", P + 66, 92);
+  ctx.fillStyle = "#8E8E8E"; ctx.fillText("rawl", P + 66 + ctx.measureText("OK").width, 92);
+  ctx.font = `500 24px ${F}`; ctx.textAlign = "right"; ctx.fillStyle = "#C4C4C4"; ctx.fillText("Ask OKrawl-1", W - P, 90);
+  ctx.textAlign = "left";
+  ctx.font = `500 34px ${F}`; ctx.fillStyle = "#8E8E8E";
+  const ql = wrapLines(ctx, clean(question), W - 2 * P, 2);
+  let y = 190;
+  for (const l of ql) { ctx.fillText(l, P, y); y += 46; }
+  y += 18;
+  ctx.font = `700 40px ${F}`; ctx.fillStyle = "#fff";
+  const al = wrapLines(ctx, answer, W - 2 * P, Math.max(3, Math.floor((H - 130 - y) / 54)));
+  for (const l of al) { ctx.fillText(l, P, y + 30); y += 54; }
+  ctx.fillStyle = "#1C1C1C"; ctx.fillRect(P, H - 96, W - 2 * P, 1);
+  ctx.font = `400 24px ${F}`; ctx.fillStyle = "#8E8E8E"; ctx.fillText(ANSWER_FOOTNOTE, P, H - 52);
+  ctx.textAlign = "right"; ctx.fillStyle = "#fff"; ctx.fillText("okrawl.fun/ask", W - P, H - 52);
+  return new Promise(r => c.toBlob(r, "image/png"));
+}
+
+function toast(msg) {
+  const t = $("toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 4000);
+}
+
+async function share(question, answer) {
+  const blob = await shareImage(question, answer);
+  const file = new File([blob], "okrawl-1-answer.png", { type: "image/png" });
+  const text = "I asked OKrawl-1, a tiny 42M model trained from scratch on crawled crypto text. It makes things up.";
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], text: text + " https://okrawl.fun/ask" }); return; }
+    catch (e) { if (e.name === "AbortError") return; }
+  }
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = file.name; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  const intent = "https://x.com/intent/post?text=" + encodeURIComponent(text) + "&url=" + encodeURIComponent("https://okrawl.fun/ask");
+  window.open(intent, "_blank", "noopener");
+  toast("Image saved. Attach it to your post on X.");
+}
+</script>
+</body>
+</html>
