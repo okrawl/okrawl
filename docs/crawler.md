@@ -37,7 +37,17 @@ seed URLs → URL queue → [crawlers 1..N: headless Chromium] → text extracti
     `<data-dir>/rejected/<day>-quality.json`.
 - **Politeness:** respects `robots.txt`, sends one crawler to a site at a time and waits between requests. This is
   both ethical and necessary to avoid being blocked. A site that answers 429 or 503 is paused (its `Retry-After`, or
-  1 minute doubling up to an hour) and the page is tried again later, at most 3 times.
+  1 minute doubling up to an hour) and the page is tried again later, at most 3 times. Its wait between requests
+  also doubles (up to `CRAWL_MAX_DOMAIN_DELAY_S`) and stays that way until 100 pages in a row load, then halves
+  step by step. Sites known to limit crawlers get a longer wait from the start (`CRAWL_SLOW_SITES`).
+- **Sites take turns:** the crawler picks a site first, then that site's best waiting page. Among the sites whose
+  best page has the highest priority, the one visited longest ago goes next, so the crawlers work on many sites at
+  once instead of queueing on one.
+- **Site limits from what a site gives:** a site may give `CRAWL_MAX_PER_DOMAIN` pages (500). After 50 pages, a
+  site whose pages are mostly kept (40% or more) may give `CRAWL_HIGH_MAX_PER_DOMAIN` (20,000); after 100 pages, a
+  site whose pages are mostly rejected (under 10% kept) stops at `CRAWL_LOW_MAX_PER_DOMAIN` (200). A site that
+  answers almost every page with 401 or 403 is left alone for 30 days, then tried again with the same rules. The
+  counts live in the `sites` table.
 - **Light pages:** images, video, audio, fonts and subtitles are never downloaded, and requests to known ad,
   analytics, chat-widget and cookie-pop-up hosts are not sent (`CRAWL_BLOCK_TRACKERS=0` turns that off). Each
   browser context is replaced every `CRAWL_RECYCLE_PAGES` pages (50) so memory stays flat.
@@ -125,6 +135,10 @@ python -m crawler serve --port 8080          # http://127.0.0.1:8080/
 | `CRAWL_CHROME_PATH` | — | Use the system Chrome |
 | `CRAWL_DOMAIN_DELAY_S` | `2.0` | Wait between requests to the same site |
 | `CRAWL_MAX_PER_DOMAIN` | `500` | Page limit per site |
+| `CRAWL_HIGH_MAX_PER_DOMAIN` | `20000` | Page limit for a site whose pages are mostly kept |
+| `CRAWL_LOW_MAX_PER_DOMAIN` | `200` | Page limit for a site whose pages are mostly rejected |
+| `CRAWL_MAX_DOMAIN_DELAY_S` | `60` | Longest wait between requests to a site that answered "too many requests" |
+| `CRAWL_SLOW_SITES` | `coinmarketcap.com=15,web.archive.org=15` | Sites that get a longer wait from the start |
 | `CRAWL_MAX_DEPTH` | `4` | Link depth |
 | `CRAWL_RELEVANCE_THRESHOLD` | `0.35` | Pages scoring below this are off-topic |
 | `CRAWL_MIN_WORDS` | `80` | Shorter pages are dropped (counted after menus and footers are removed) |

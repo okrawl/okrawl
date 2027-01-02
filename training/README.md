@@ -91,6 +91,9 @@ python -m training export --run runs/okrawl-1 --data runs/data-v1 --repo okrawl/
 python -m training sample runs/okrawl-1/hf "A rollup is"
 ```
 
+No site may be more than 3% of the training mix (`--site-cap 0.03`; `0` turns it off). Documents of a bigger
+site are left out of the mix in a fixed order; the dataset itself keeps them. `meta.json` lists the capped sites.
+
 During training, losses are written to `runs/okrawl-1/log.jsonl`. If the validation loss stops falling and starts to
 rise, the model is memorising the data: wait for more data before the next version.
 

@@ -2,9 +2,11 @@
 
 1. Reads the manifest and recomputes every shard's SHA-256 hash and the Merkle root, so the root written into the
    model card belongs to the data actually used.
-2. Removes personal or secret data such as email addresses, IP addresses and API keys.
-3. Trains a byte-level BPE tokenizer on this data only.
-4. Tokenizes the documents into train.bin / val.bin (uint16).
+2. Caps each site's share of the mix (default 3% of the text), so one big site or forum cannot dominate the model.
+   The dataset itself keeps every document; only the training mix leaves the surplus out.
+3. Removes personal or secret data such as email addresses, IP addresses and API keys.
+4. Trains a byte-level BPE tokenizer on this data only.
+5. Tokenizes the documents into train.bin / val.bin (uint16).
 
 Output folder: tokenizer.json, train.bin, val.bin, meta.json
 """
@@ -82,8 +84,56 @@ def doc_text(d: dict) -> str:
 
 def is_val(d: dict, val_fraction: float) -> bool:
     """Splits by content, so the same document always lands on the same side."""
-    key = d.get("sha256") or hashlib.sha256(doc_text(d).encode()).hexdigest()
-    return int(key[:8], 16) / 0xFFFFFFFF < val_fraction
+    return int(doc_key(d)[:8], 16) / 0xFFFFFFFF < val_fraction
+
+
+def doc_key(d: dict) -> str:
+    return d.get("sha256") or hashlib.sha256(doc_text(d).encode()).hexdigest()
+
+
+def site_budget(sizes: dict[str, int], cap: float) -> float | None:
+    """The most text one site may give so that no site is more than `cap` of the capped mix: B = cap * sum(min(size,
+    B)). None when no site is over the cap, or when there are too few sites for the cap to make sense (the budget
+    would remove more than half of all text)."""
+    total = sum(sizes.values())
+    if cap <= 0 or not total or max(sizes.values()) <= cap * total:
+        return None
+    b = cap * total
+    for _ in range(200):
+        nb = cap * sum(min(v, b) for v in sizes.values())
+        if abs(nb - b) <= 1e-9 * total:
+            break
+        b = nb
+    if sum(min(v, b) for v in sizes.values()) < 0.5 * total:
+        return None
+    return b
+
+
+def site_cap_exclusions(manifest: dict, base: Path, cap: float) -> tuple[set[str], dict]:
+    """Documents left out of the mix by the site cap. Within an over-cap site, documents are taken in a fixed order
+    from a hash of their content (the same documents every time), until the site's budget is used."""
+    per_site: dict[str, list[tuple[str, int]]] = {}
+    for d in iter_docs(manifest, base):
+        per_site.setdefault(d.get("domain") or "", []).append((doc_key(d), len(doc_text(d))))
+    sizes = {site: sum(n for _, n in docs) for site, docs in per_site.items()}
+    budget = site_budget(sizes, cap)
+    report = {"cap": cap, "capped_sites": {}, "docs_left_out": 0, "chars_left_out": 0}
+    out: set[str] = set()
+    if budget is None:
+        return out, report
+    for site, docs in per_site.items():
+        if sizes[site] <= budget:
+            continue
+        used = 0
+        for key, n in sorted(docs, key=lambda kn: hashlib.sha256(kn[0].encode()).hexdigest()):
+            if used + n > budget and used > 0:
+                out.add(key)
+                report["docs_left_out"] += 1
+                report["chars_left_out"] += n
+            else:
+                used += n
+        report["capped_sites"][site] = {"before": round(sizes[site] / sum(sizes.values()), 4), "kept_chars": used}
+    return out, report
 
 
 def train_tokenizer(texts: Iterator[str], vocab_size: int, out_dir: Path):
@@ -101,18 +151,25 @@ def train_tokenizer(texts: Iterator[str], vocab_size: int, out_dir: Path):
 
 
 def prepare(manifest_path: Path, out_dir: Path, vocab_size: int = 32000, val_fraction: float = 0.01,
-            tokenizer_docs: int = 200_000, batch: int = 512, log=print) -> dict:
+            tokenizer_docs: int = 200_000, batch: int = 512, log=print, site_cap: float = 0.03) -> dict:
     t0 = time.time()
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest(manifest_path)
     base = manifest_path.parent
     log(f"Manifest verified: {manifest['version']}, {manifest['docs']} documents, root {manifest['merkle_root'][:16]}…")
+    left_out, cap_report = site_cap_exclusions(manifest, base, site_cap)
+    if cap_report["capped_sites"]:
+        names = ", ".join(f"{k} ({v['before']:.1%})" for k, v in cap_report["capped_sites"].items())
+        log(f"Site cap {site_cap:.0%}: {len(cap_report['capped_sites'])} sites capped ({names}); "
+            f"{cap_report['docs_left_out']} documents left out of the mix")
+    else:
+        log(f"Site cap {site_cap:.0%}: no site is over it")
 
     # 1) Tokenizer: learned from the first `tokenizer_docs` training documents
     def tok_texts():
         n = 0
         for d in iter_docs(manifest, base):
-            if is_val(d, val_fraction):
+            if is_val(d, val_fraction) or doc_key(d) in left_out:
                 continue
             yield scrub(doc_text(d))[0]
             n += 1
@@ -148,6 +205,8 @@ def prepare(manifest_path: Path, out_dir: Path, vocab_size: int = 32000, val_fra
 
     try:
         for d in iter_docs(manifest, base):
+            if doc_key(d) in left_out:
+                continue
             split = "val" if is_val(d, val_fraction) else "train"
             text, n = scrub(doc_text(d))
             scrubbed += n
@@ -184,6 +243,7 @@ def prepare(manifest_path: Path, out_dir: Path, vocab_size: int = 32000, val_fra
         "eos_id": eos_id,
         "pad_id": tok.token_to_id(PAD),
         "scrubbed_spans": scrubbed,
+        "site_cap": cap_report,
         "dtype": "uint16",
         "created_at": int(time.time()),
     }

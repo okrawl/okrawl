@@ -47,43 +47,163 @@ def _retry_after_s(value: str | None) -> float | None:
         return None
 
 
+def refuses_us(row) -> bool:
+    """The site answered almost every page with 401 or 403."""
+    return row is not None and row["pages"] >= 20 and row["refused"] >= 0.9 * row["pages"]
+
+
+def site_limit(row, s: Settings) -> int:
+    """How many pages a site may give, from what its pages gave so far (`row` from the sites table, or None).
+    Mostly kept: the high limit. Mostly rejected after 100 pages: the low limit. Refusing us (401/403): stop
+    (the scheduler tries it again after `REFUSED_RETRY_S`)."""
+    if row is None:
+        return s.max_pages_per_domain
+    pages, kept = row["pages"], row["kept"]
+    if refuses_us(row):
+        return pages
+    if pages >= 50 and (kept >= 0.4 * pages or (pages > s.max_pages_per_domain and kept >= 0.3 * pages)):
+        return s.high_max_per_domain
+    if pages >= 100 and kept < 0.1 * pages:
+        return s.low_max_per_domain
+    return s.max_pages_per_domain
+
+
 class DomainScheduler:
-    """One crawler per domain at a time, with a delay between requests."""
+    """Picks the next site and keeps crawlers polite: one crawler per site at a time, a wait between requests to the
+    same site, and a longer wait for sites that answered "too many requests".
+
+    Sites take turns: among the sites whose best waiting page has the highest priority (to one decimal), the one
+    visited longest ago goes next. So the crawlers spread over many sites at once instead of queueing on the site
+    whose links were found first."""
 
     BACKOFF_FIRST_S = 60.0   # first pause after a site answers "too many requests"; doubles each time
     BACKOFF_MAX_S = 3600.0
+    RECOVER_AFTER = 100      # pages loaded in a row before a site's lasting wait is halved
+    REFUSED_RETRY_S = 30 * 86400   # a site stopped for answering 401/403 is tried again after 30 days, same rules
+    REFRESH_S = 30.0         # how often the list of sites with waiting pages and the site counts are re-read
 
-    def __init__(self, delay_s: float):
+    def __init__(self, delay_s: float, store: Store | None = None, settings: Settings | None = None):
         self.delay = delay_s
+        self.store = store
+        self.s = settings or Settings()
         self.busy: set[str] = set()
         self.next_ok: dict[str, float] = {}
         self.strikes: dict[str, int] = {}
         self.lock = asyncio.Lock()
+        self.site_delay: dict[str, float] = {}   # lasting wait per site, after "too many requests"
+        self.ok_run: dict[str, int] = {}
+        self.queued: dict[str, float] = {}       # site -> priority of its best waiting page
+        self.last_visit: dict[str, float] = {}
+        self.site_rows: dict = {}
+        self._refreshed = 0.0
+        if store is not None:
+            for d, r in store.sites().items():
+                if r["delay_s"]:
+                    self.site_delay[d] = r["delay_s"]
+
+    # ---- politeness ----
+    def min_delay(self, domain: str) -> float:
+        slow = max((v for k, v in self.s.slow_sites.items() if domain == k or domain.endswith("." + k)), default=0)
+        return max(self.delay, self.site_delay.get(domain, 0), slow)
 
     def back_off(self, domain: str, retry_after: str | None = None) -> float:
         """The site said "too many requests" (429) or "unavailable" (503): no crawler opens it again until the pause
         is over, so it does not hold a browser. The pause is the site's Retry-After when given, otherwise 1 minute,
-        doubling each time up to an hour; a page that loads resets it."""
+        doubling each time up to an hour; a page that loads resets the pause.
+        The wait between requests to the site also doubles (up to `max_domain_delay_s`) and stays doubled until
+        `RECOVER_AFTER` pages in a row load, so the site is not pushed back into refusing."""
         n = self.strikes[domain] = self.strikes.get(domain, 0) + 1
         pause = min(self.BACKOFF_MAX_S, self.BACKOFF_FIRST_S * 2 ** (n - 1))
         asked = _retry_after_s(retry_after)
         if asked is not None:
             pause = max(self.delay, min(self.BACKOFF_MAX_S, asked))
         self.next_ok[domain] = max(self.next_ok.get(domain, 0), time.time() + pause)
+        lasting = min(self.s.max_domain_delay_s, max(2 * self.site_delay.get(domain, self.delay), 2 * self.delay))
+        self._set_site_delay(domain, lasting)
+        self.ok_run.pop(domain, None)
         return pause
 
     def ok(self, domain: str) -> None:
         self.strikes.pop(domain, None)
+        if domain not in self.site_delay:
+            return
+        n = self.ok_run[domain] = self.ok_run.get(domain, 0) + 1
+        if n >= self.RECOVER_AFTER:
+            self.ok_run.pop(domain, None)
+            half = self.site_delay[domain] / 2
+            self._set_site_delay(domain, half if half > self.delay else None)
+
+    def _set_site_delay(self, domain: str, value: float | None) -> None:
+        if value is None:
+            self.site_delay.pop(domain, None)
+        else:
+            self.site_delay[domain] = value
+        if self.store is not None:
+            self.store.save_site_delay(domain, value)
 
     async def acquire(self, domain: str, extra_delay: float | None = None) -> None:
         wait = max(0.0, self.next_ok.get(domain, 0) - time.time())
         if wait:
             await asyncio.sleep(wait)
-        self.next_ok[domain] = time.time() + max(self.delay, extra_delay or 0)
+        self.next_ok[domain] = time.time() + max(self.min_delay(domain), extra_delay or 0)
 
     def blocked_domains(self) -> set[str]:
         now = time.time()
         return set(self.busy) | {d for d, t in self.next_ok.items() if t > now + 0.5}
+
+    # ---- limits ----
+    def over_limit(self, domain: str) -> bool:
+        row = self.site_rows.get(domain)
+        if row is None:
+            return False
+        if refuses_us(row) and self.store is not None:
+            since = row["refused_since"]
+            if since is None:
+                self.store.mark_refused(domain, time.time())
+                self.site_rows[domain] = self.store.site(domain)
+            elif time.time() - since >= self.REFUSED_RETRY_S:
+                self.store.reset_site(domain)   # counted from zero again: 20 more refusals stop it for 30 more days
+                self.site_rows[domain] = row = self.store.site(domain)
+        return row["pages"] >= site_limit(row, self.s)
+
+    def note_queued(self, domain: str, priority: float) -> None:
+        """A page was added to the queue: its site can be picked without waiting for the next re-read."""
+        if priority > self.queued.get(domain, float("-inf")):
+            self.queued[domain] = priority
+
+    # ---- picking ----
+    def _refresh(self, store: Store) -> None:
+        store.reclaim_leases()
+        self.queued = store.queued_sites()
+        self.site_rows = store.sites()
+        self._refreshed = time.monotonic()
+
+    async def lease(self, store: Store, crawler_id: str):
+        """Lease the next page: the best page of the site whose turn it is. None when no site is ready."""
+        async with self.lock:
+            if not self.queued or time.monotonic() - self._refreshed >= self.REFRESH_S:
+                self._refresh(store)
+            blocked = self.blocked_domains()
+            while True:
+                best, best_key = None, None
+                for d, p in self.queued.items():
+                    if d in blocked:
+                        continue
+                    key = (round(p, 1), -self.last_visit.get(d, 0.0))
+                    if best_key is None or key > best_key:
+                        best, best_key = d, key
+                if best is None:
+                    return None
+                if self.over_limit(best):
+                    del self.queued[best]
+                    continue
+                row = store.lease_from(best, crawler_id)
+                if row is None:
+                    del self.queued[best]
+                    continue
+                self.busy.add(best)
+                self.last_visit[best] = time.time()
+                return row
 
 
 class Rota:
@@ -123,11 +243,7 @@ class Crawler:
         self.pages = 0
 
     async def _next(self):
-        async with self.sched.lock:
-            row = self.store.lease_next(self.id, self.sched.blocked_domains())
-            if row is not None:
-                self.sched.busy.add(row["domain"])
-            return row
+        return await self.sched.lease(self.store, self.id)
 
     async def run(self, stop: asyncio.Event, max_pages: int | None = None) -> None:
         if self.rota is None:
@@ -169,6 +285,7 @@ class Crawler:
             res = await self.fetcher.fetch(url)
         except Exception as e:
             self.store.finish(url, "failed")
+            self.store.record_page(domain)
             self.store.log_event(self.id, url, "error", detail=f"fetch: {str(e)[:160]}")
             return
         if res.status in (429, 503):
@@ -179,12 +296,14 @@ class Crawler:
             return
         if res.status >= 400:
             self.store.finish(url, "failed")
+            self.store.record_page(domain, refused=res.status in (401, 403))
             self.store.log_event(self.id, url, "error", detail=f"http {res.status}")
             return
         self.sched.ok(domain)
 
         out = await self.pipe.process(res, self.id)
         self.store.finish(url, "done")
+        self.store.record_page(domain, kept=out.outcome == "kept")
         title = excerpt = terms = None
         if out.extracted is not None:
             title, excerpt = make_excerpt(out.extracted.title, out.extracted.text)
@@ -207,9 +326,11 @@ class Crawler:
                 d = domain_of(u)
                 if self.allowed_domains is not None and d not in self.allowed_domains:
                     continue
-                if self.store.domain_count(d) >= self.s.max_pages_per_domain:
+                if self.sched.over_limit(d):
                     continue
-                self.store.enqueue(u, d, depth + 1, priority_for(u, depth + 1, rel), url)
+                p = priority_for(u, depth + 1, rel)
+                if self.store.enqueue(u, d, depth + 1, p, url):
+                    self.sched.note_queued(d, p)
 
 
 def team_cid(name: str) -> str:
@@ -239,7 +360,7 @@ async def run_crawlers(settings: Settings, seeds: list[str], n_crawlers: int, na
         llm = LLMJudge(settings.llm_base_url, settings.llm_api_key, settings.llm_model)
     pipe = Pipeline(store, settings, RelevanceFilter(llm, settings.llm_band))
     robots = RobotsCache(settings.user_agent) if settings.respect_robots else None
-    sched = DomainScheduler(settings.per_domain_delay_s)
+    sched = DomainScheduler(settings.per_domain_delay_s, store, settings)
     pool = BrowserPool(settings)
     await pool.start()
     stop = asyncio.Event()

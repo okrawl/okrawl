@@ -25,6 +25,7 @@ def main(argv=None):
     s.add_argument("--vocab", type=int, default=32000)
     s.add_argument("--val-fraction", type=float, default=0.01)
     s.add_argument("--tokenizer-docs", type=int, default=200_000)
+    s.add_argument("--site-cap", type=float, default=0.03, help="largest share of the mix one site may have (0 = off)")
 
     s = sub.add_parser("train", help="train a model from scratch (resumes from the last checkpoint if stopped)")
     s.add_argument("--config", required=True)
@@ -71,7 +72,7 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.cmd == "prepare":
         from .prepare import prepare
-        prepare(a.manifest, a.out, a.vocab, a.val_fraction, a.tokenizer_docs)
+        prepare(a.manifest, a.out, a.vocab, a.val_fraction, a.tokenizer_docs, site_cap=a.site_cap)
     elif a.cmd == "train":
         from .train import TrainArgs, train
         train(TrainArgs(config=a.config, data=a.data, out=a.out, tokens=a.tokens, batch_tokens=a.batch_tokens,

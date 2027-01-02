@@ -434,3 +434,142 @@ def test_reclean_day_applies_rules_and_refuses_posted_days(tmp_path):
     import pytest
     with pytest.raises(SystemExit):
         reclean_day(store, pipe, pipe.s, day, apply=True, data_dir=tmp_path)
+
+
+def test_sites_take_turns_instead_of_queueing_on_one_site(tmp_path):
+    import asyncio
+    from crawler.store import Store
+    from crawler.worker import DomainScheduler
+    st = Store(tmp_path / "crawl.sqlite")
+    for i in range(5):  # the big site's links were found first
+        st.enqueue(f"https://big.com/p{i}", "big.com", 1, 0.9, None)
+    st.enqueue("https://b.org/x", "b.org", 1, 0.9, None)
+    st.enqueue("https://c.net/y", "c.net", 1, 0.9, None)
+    st.enqueue("https://low.io/z", "low.io", 1, 0.5, None)
+    s = DomainScheduler(0.0, st)
+
+    async def take(n):
+        got = []
+        for _ in range(n):
+            row = await s.lease(st, "cid")
+            got.append(row["domain"])
+            s.busy.discard(row["domain"])
+        return got
+
+    first = asyncio.run(take(3))
+    assert sorted(first) == ["b.org", "big.com", "c.net"]      # three sites, not three pages of one
+    rest = asyncio.run(take(5))
+    assert rest[:4] == ["big.com"] * 4 and rest[4] == "low.io"  # lower priority only when the rest is done
+
+
+def test_lasting_delay_after_too_many_requests_and_recovery(tmp_path):
+    from crawler.config import Settings
+    from crawler.store import Store
+    from crawler.worker import DomainScheduler
+    st = Store(tmp_path / "crawl.sqlite")
+    s = DomainScheduler(2.0, st, Settings(max_domain_delay_s=10, slow_sites={"slow.com": 15}))
+    assert s.min_delay("a.com") == 2
+    s.back_off("a.com")
+    assert s.min_delay("a.com") == 4
+    s.ok("a.com")                       # one good page ends the pause but not the longer wait
+    assert s.min_delay("a.com") == 4
+    s.back_off("a.com"); s.back_off("a.com")
+    assert s.min_delay("a.com") == 10   # capped
+    assert DomainScheduler(2.0, st).min_delay("a.com") == 10   # kept across restarts
+    for _ in range(DomainScheduler.RECOVER_AFTER):
+        s.ok("a.com")
+    assert s.min_delay("a.com") == 5
+    for _ in range(DomainScheduler.RECOVER_AFTER):
+        s.ok("a.com")
+    assert s.min_delay("a.com") == 2.5
+    for _ in range(DomainScheduler.RECOVER_AFTER):
+        s.ok("a.com")
+    assert s.min_delay("a.com") == 2 and st.site("a.com")["delay_s"] is None
+    assert s.min_delay("slow.com") == 15 and s.min_delay("www.slow.com") == 15 and s.min_delay("notslow.com") == 2
+
+
+def test_site_limits_follow_what_the_site_gave(tmp_path):
+    import asyncio
+    from crawler.config import Settings
+    from crawler.store import Store
+    from crawler.worker import DomainScheduler, site_limit
+    cfg = Settings(max_pages_per_domain=500, high_max_per_domain=20000, low_max_per_domain=200)
+    row = lambda p, k, r=0: {"pages": p, "kept": k, "refused": r}
+    assert site_limit(None, cfg) == 500
+    assert site_limit(row(40, 40), cfg) == 500          # too early to tell
+    assert site_limit(row(100, 45), cfg) == 20000       # mostly kept
+    assert site_limit(row(1200, 400), cfg) == 20000     # already past 500 and still a third kept
+    assert site_limit(row(300, 60), cfg) == 500
+    assert site_limit(row(150, 5), cfg) == 200          # mostly rejected
+    assert site_limit(row(25, 0, 25), cfg) == 25        # refuses us: stop now
+    st = Store(tmp_path / "crawl.sqlite")
+    for _ in range(25):
+        st.record_page("refuses.com", refused=True)
+    st.enqueue("https://refuses.com/a", "refuses.com", 1, 0.9, None)
+    st.enqueue("https://fine.com/a", "fine.com", 1, 0.5, None)
+    s = DomainScheduler(0.0, st, cfg)
+    row = asyncio.run(s.lease(st, "cid"))
+    assert row["domain"] == "fine.com" and s.over_limit("refuses.com")
+    assert asyncio.run(s.lease(st, "cid")) is None
+
+
+def test_sites_table_is_filled_from_history(tmp_path):
+    import sqlite3
+    from crawler.store import Store
+    path = tmp_path / "crawl.sqlite"
+    st = Store(path)
+    st.enqueue("https://h.com/1", "h.com", 1, 0.9, None); st.finish("https://h.com/1", "done")
+    st.enqueue("https://h.com/2", "h.com", 1, 0.9, None); st.finish("https://h.com/2", "failed")
+    st.execute("DELETE FROM sites")
+    st.close()
+    st = Store(path)
+    r = st.site("h.com")
+    assert r["pages"] == 2 and r["kept"] == 0
+
+
+def test_training_mix_caps_each_site_share():
+    from training import prepare as P
+    sizes = {"bigforum.org": 400, **{f"s{i}.com": 10 for i in range(60)}}
+    b = P.site_budget(sizes, 0.03)
+    mix = {k: min(v, b) for k, v in sizes.items()}
+    assert max(mix.values()) / sum(mix.values()) <= 0.0301 and mix["s0.com"] == 10
+    assert P.site_budget({f"s{i}.com": 10 for i in range(60)}, 0.03) is None  # nobody over the cap
+    assert P.site_budget({"a.com": 50, "b.com": 50}, 0.03) is None            # too few sites for a cap
+    assert P.site_budget(sizes, 0) is None
+
+    docs = [{"domain": "bigforum.org", "text": "x" * 40, "sha256": f"{i:064x}"} for i in range(10)]
+    docs += [{"domain": f"s{i}.com", "text": "y" * 10, "sha256": f"{1000 + i:064x}"} for i in range(60)]
+    orig = P.iter_docs
+    P.iter_docs = lambda m, b: iter(docs)
+    try:
+        out, rep = P.site_cap_exclusions({}, None, 0.03)
+        again, _ = P.site_cap_exclusions({}, None, 0.03)
+    finally:
+        P.iter_docs = orig
+    assert out == again and len(out) == 10 - rep["capped_sites"]["bigforum.org"]["kept_chars"] // 40
+    assert all(k.startswith("0" * 60) or int(k, 16) < 10 for k in out)      # only the big site's documents
+
+
+def test_refusing_site_is_tried_again_after_30_days(tmp_path):
+    import time
+    from crawler.store import Store
+    from crawler.worker import DomainScheduler
+    st = Store(tmp_path / "crawl.sqlite")
+    for _ in range(20):
+        st.record_page("refuses.com", refused=True)
+    s = DomainScheduler(0.0, st)
+    s.site_rows = st.sites()
+    assert s.over_limit("refuses.com")
+    since = st.site("refuses.com")["refused_since"]
+    assert since and abs(since - time.time()) < 5
+    st.mark_refused("refuses.com", time.time() - 29 * 86400)
+    s.site_rows = st.sites()
+    assert s.over_limit("refuses.com")                          # not yet
+    st.mark_refused("refuses.com", time.time() - 31 * 86400)
+    s.site_rows = st.sites()
+    assert not s.over_limit("refuses.com")                      # tried again, counted from zero
+    assert st.site("refuses.com")["pages"] == 0 and st.site("refuses.com")["refused_since"] is None
+    for _ in range(20):
+        st.record_page("refuses.com", refused=True)
+    s.site_rows = st.sites()
+    assert s.over_limit("refuses.com")                          # same rule again: stopped for another 30 days

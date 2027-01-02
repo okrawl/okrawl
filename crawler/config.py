@@ -10,6 +10,16 @@ def _env(name: str, default: str) -> str:
     return os.environ.get(name, default)
 
 
+def _pairs(value: str) -> dict[str, float]:
+    """Reads "a.com=15,b.org=10" as {"a.com": 15.0, "b.org": 10.0}."""
+    out = {}
+    for part in value.split(","):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out[k.strip().lower()] = float(v)
+    return out
+
+
 @dataclass
 class Settings:
     # Dosyalar
@@ -34,6 +44,14 @@ class Settings:
     respect_robots: bool = _env("CRAWL_RESPECT_ROBOTS", "1") == "1"
     per_domain_delay_s: float = float(_env("CRAWL_DOMAIN_DELAY_S", "2.0"))
     max_pages_per_domain: int = int(_env("CRAWL_MAX_PER_DOMAIN", "500"))
+    # sites whose pages are mostly kept may give many more pages; sites whose pages are mostly rejected stop early
+    high_max_per_domain: int = int(_env("CRAWL_HIGH_MAX_PER_DOMAIN", "20000"))
+    low_max_per_domain: int = int(_env("CRAWL_LOW_MAX_PER_DOMAIN", "200"))
+    # after "too many requests" answers a site's wait grows (doubling) up to this and stays until it recovers
+    max_domain_delay_s: float = float(_env("CRAWL_MAX_DOMAIN_DELAY_S", "60"))
+    # sites known to limit crawlers: at least this many seconds between requests ("site=seconds,site=seconds")
+    slow_sites: dict = field(default_factory=lambda: _pairs(_env(
+        "CRAWL_SLOW_SITES", "coinmarketcap.com=15,web.archive.org=15")))
     max_depth: int = int(_env("CRAWL_MAX_DEPTH", "4"))
 
     # Relevance filter

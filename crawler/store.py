@@ -35,6 +35,19 @@ CREATE TABLE IF NOT EXISTS frontier (
 );
 CREATE INDEX IF NOT EXISTS ix_frontier_pick ON frontier(state, priority DESC, added_at);
 CREATE INDEX IF NOT EXISTS ix_frontier_domain ON frontier(domain, state);
+-- the next page of one site: used when the crawler picks a site first, then its best page
+CREATE INDEX IF NOT EXISTS ix_frontier_site ON frontier(domain, state, priority DESC, added_at);
+
+-- what each site has given so far, and how fast it may be visited (see worker.DomainScheduler)
+CREATE TABLE IF NOT EXISTS sites (
+    domain      TEXT PRIMARY KEY,
+    pages       INTEGER NOT NULL DEFAULT 0,   -- pages opened (loaded or failed)
+    kept        INTEGER NOT NULL DEFAULT 0,   -- pages that gave a kept document
+    refused     INTEGER NOT NULL DEFAULT 0,   -- pages answered with 401 or 403
+    delay_s     REAL,                          -- lasting wait between requests after "too many requests" answers
+    refused_since REAL,                        -- when the site was stopped for answering 401/403 (tried again later)
+    updated_at  REAL
+) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS documents (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -162,6 +175,15 @@ class Store:
                 created_at REAL NOT NULL
             );
         """)
+        if self._conn.execute("SELECT 1 FROM sites LIMIT 1").fetchone() is None:
+            # first start with the sites table: count what each site gave before, so the limits apply at once
+            self._conn.execute("""
+                INSERT OR IGNORE INTO sites(domain, pages, kept, updated_at)
+                SELECT f.domain, f.n, COALESCE(d.k, 0), ? FROM
+                  (SELECT domain, COUNT(*) n FROM frontier WHERE state IN ('done','failed') GROUP BY domain) f
+                  LEFT JOIN (SELECT domain, COUNT(DISTINCT url) k FROM documents GROUP BY domain) d
+                  ON d.domain = f.domain
+            """, (time.time(),))
 
     # ---- low level ----
     def execute(self, sql: str, params: Iterable = ()) -> sqlite3.Cursor:
@@ -255,35 +277,60 @@ class Store:
         )
         return cur.rowcount > 0
 
-    def lease_next(self, crawler_id: str, busy_domains: set[str], lease_timeout_s: float = 300) -> sqlite3.Row | None:
-        """Lease the highest-priority URL from a domain that is not busy."""
-        now = time.time()
+    def reclaim_leases(self, lease_timeout_s: float = 300) -> None:
+        """Put back pages leased by a crawler that crashed."""
+        self.execute("UPDATE frontier SET state='queued', leased_by=NULL WHERE state='leased' AND leased_at < ?",
+                     (time.time() - lease_timeout_s,))
+
+    def queued_sites(self) -> dict[str, float]:
+        """Every site with waiting pages, with the priority of its best waiting page."""
+        return {r[0]: r[1] for r in self.query(
+            "SELECT domain, MAX(priority) FROM frontier WHERE state='queued' GROUP BY domain")}
+
+    def lease_from(self, domain: str, crawler_id: str) -> sqlite3.Row | None:
+        """Lease the best waiting page of one site (None when the site has none left)."""
         with self._lock:
-            # reclaim expired leases (from crashed crawlers)
-            self._conn.execute(
-                "UPDATE frontier SET state='queued', leased_by=NULL WHERE state='leased' AND leased_at < ?",
-                (now - lease_timeout_s,),
-            )
-            placeholders = ",".join("?" * len(busy_domains)) or "''"
             row = self._conn.execute(
-                f"SELECT * FROM frontier WHERE state='queued' AND domain NOT IN ({placeholders}) "
-                "ORDER BY priority DESC, added_at LIMIT 1",
-                tuple(busy_domains),
-            ).fetchone()
+                "SELECT * FROM frontier WHERE domain=? AND state='queued' ORDER BY priority DESC, added_at LIMIT 1",
+                (domain,)).fetchone()
             if row is None:
                 return None
             self._conn.execute(
                 "UPDATE frontier SET state='leased', leased_by=?, leased_at=?, attempts=attempts+1 WHERE url=?",
-                (crawler_id, now, row["url"]),
-            )
+                (crawler_id, time.time(), row["url"]))
             return row
+
+    def sites(self) -> dict[str, sqlite3.Row]:
+        return {r["domain"]: r for r in self.query("SELECT * FROM sites")}
+
+    def site(self, domain: str) -> sqlite3.Row | None:
+        r = self.query("SELECT * FROM sites WHERE domain=?", (domain,))
+        return r[0] if r else None
+
+    def record_page(self, domain: str, kept: bool = False, refused: bool = False) -> None:
+        """Count one opened page for the site's limit (see worker.site_limit)."""
+        self.execute(
+            "INSERT INTO sites(domain, pages, kept, refused, updated_at) VALUES (?, 1, ?, ?, ?) "
+            "ON CONFLICT(domain) DO UPDATE SET pages=pages+1, kept=kept+excluded.kept, "
+            "refused=refused+excluded.refused, updated_at=excluded.updated_at",
+            (domain, int(kept), int(refused), time.time()))
+
+    def mark_refused(self, domain: str, ts: float) -> None:
+        self.execute("UPDATE sites SET refused_since=?, updated_at=? WHERE domain=?", (ts, ts, domain))
+
+    def reset_site(self, domain: str) -> None:
+        """Start counting a site again from zero (a refusing site that is tried again after a while)."""
+        self.execute("UPDATE sites SET pages=0, kept=0, refused=0, refused_since=NULL, updated_at=? WHERE domain=?",
+                     (time.time(), domain))
+
+    def save_site_delay(self, domain: str, delay_s: float | None) -> None:
+        self.execute(
+            "INSERT INTO sites(domain, delay_s, updated_at) VALUES (?, ?, ?) "
+            "ON CONFLICT(domain) DO UPDATE SET delay_s=excluded.delay_s, updated_at=excluded.updated_at",
+            (domain, delay_s, time.time()))
 
     def finish(self, url: str, state: str) -> None:
         self.execute("UPDATE frontier SET state=?, leased_by=NULL WHERE url=?", (state, url))
-
-    def domain_count(self, domain: str) -> int:
-        r = self.query("SELECT COUNT(*) c FROM frontier WHERE domain=? AND state IN ('done','leased')", (domain,))
-        return r[0]["c"]
 
     def queued_count(self) -> int:
         return self.query("SELECT COUNT(*) c FROM frontier WHERE state='queued'")[0]["c"]
