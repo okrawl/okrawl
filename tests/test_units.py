@@ -771,3 +771,28 @@ def test_a_page_counts_once_even_when_reread_after_an_edit(tmp_path):
     assert store.query("SELECT COUNT(*) n FROM documents WHERE url='https://okrawl.fun/about'")[0]["n"] == 1
     store.enqueue("https://okrawl.fun/x", "okrawl.fun", 0, 2.0, "seed"); store.finish("https://okrawl.fun/x", "done")
     assert store.enqueue("https://okrawl.fun/x", "okrawl.fun", 0, 2.0, "seed") is False   # a read URL is not queued again
+
+
+def test_verify_finds_a_page_however_its_address_is_written(tmp_path):
+    import time
+    from crawler.store import Store
+    from crawler.web import ReadOnlyDB, VerifyLookup
+    path = tmp_path / "crawl.sqlite"
+    st = Store(path)
+    st.upsert_crawler("t1", "hal")
+    doc = "INSERT INTO documents(url, domain, title, kind, text, words, est_tokens, relevance, judge, sha256, " \
+          "crawler_id, fetched_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)"
+    now = time.time()
+    st.execute(doc, ("https://docs.example.org/guide/", "docs.example.org", "Guide", "html", "t", 1, 10, 1, "lexicon",
+                     "a" * 64, "t1", now))
+    # read at /old-start/, stored under the address it redirected to
+    st.log_event("t1", "https://site.io/old-start/", "kept")
+    st.execute(doc, ("https://site.io/start/", "site.io", "Start", "html", "t", 1, 20, 1, "lexicon", "b" * 64, "t1",
+                     time.time()))
+    v = VerifyLookup(ReadOnlyDB(path))
+    for asked in ("https://docs.example.org/guide/", "http://docs.example.org/guide", "https://www.docs.example.org/guide/",
+                  "https://docs.example.org/en/guide/", "docs.example.org/guide"):
+        got = v.lookup(asked)
+        assert got["status"] == "kept" and got["url"] == "https://docs.example.org/guide/", asked
+    r = v.lookup("https://site.io/old-start/")
+    assert r["status"] == "kept" and r["parts"][0]["title"] == "Start" and r["redirected_from"] == "https://site.io/old-start/"

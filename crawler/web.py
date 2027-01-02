@@ -24,7 +24,11 @@ WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 # The model ladder: training tokens needed per model (same as the README).
 MODEL_LADDER = [
     # "hf": the Hugging Face repo, once the model is trained and published
-    {"name": "OKrawl-1", "params": "42M", "tokens_needed": 100_000_000, "hf": "okrawl/OKrawl-1"},
+    # "trained_tokens": how many tokens a released model was trained for (it can see its data more than once)
+    {"name": "OKrawl-1", "params": "42M", "tokens_needed": 100_000_000, "hf": "okrawl/OKrawl-1",
+     "trained_tokens": 100_000_000},
+    {"name": "OKrawl-1.1", "params": "42M", "tokens_needed": 200_000_000, "hf": "okrawl/OKrawl-1.1",
+     "trained_tokens": 300_000_000},
     {"name": "OKrawl-2", "params": "125M", "tokens_needed": 1_000_000_000},
     {"name": "OKrawl-3", "params": "350M", "tokens_needed": 4_000_000_000},
     {"name": "OKrawl-4", "params": "1B", "tokens_needed": 10_000_000_000},
@@ -465,13 +469,26 @@ NOT_KEPT = {
 
 
 def _url_variants(url: str) -> list[str]:
-    """The URL as given (normalized) plus http/https and trailing-slash variants, most likely first."""
-    out = [url]
-    other = ("http://" + url[8:]) if url.startswith("https://") else ("https://" + url[7:])
-    out.append(other)
-    for u in list(out):
-        if "?" not in u:
-            out.append(u[:-1] if u.endswith("/") and u.count("/") > 3 else (u + "/" if not u.endswith("/") else u))
+    """The URL as given (normalized), then the same page written differently: https/http, with or without www.,
+    with or without a trailing slash and with or without a leading /en/ language folder. Most likely first."""
+    from urllib.parse import urlsplit, urlunsplit
+    p = urlsplit(url)
+    host = p.netloc
+    hosts = [host, host[4:] if host.startswith("www.") else "www." + host]
+    path = p.path or "/"
+    paths = [path]
+    if path.startswith("/en/"):
+        paths.append(path[3:])
+    elif path != "/":
+        paths.append("/en" + path)
+    for q in list(paths):
+        if not p.query and q != "/":
+            paths.append(q[:-1] if q.endswith("/") else q + "/")
+    out = []
+    for scheme in (p.scheme, "http" if p.scheme == "https" else "https"):
+        for h in hosts:
+            for q in paths:
+                out.append(urlunsplit((scheme, h, q, p.query, "")))
     return list(dict.fromkeys(out))
 
 
@@ -552,12 +569,41 @@ class VerifyLookup:
                                     "attest_tx": tx}
         return day
 
+    def _redirected(self, cands: list[str]) -> str | None:
+        """A page read at one address but stored under the address it redirected to (e.g. /en/docs -> /docs): the
+        kept event of the address read, then the document its crawler stored at that moment."""
+        for u in cands:
+            ev = self.db.q("SELECT crawler_id, ts FROM events WHERE url=? AND outcome='kept' ORDER BY id DESC LIMIT 1", (u,))
+            if not ev:
+                continue
+            d = self.db.q("SELECT url FROM documents WHERE crawler_id=? AND fetched_at BETWEEN ? AND ? "
+                          "ORDER BY abs(fetched_at - ?) LIMIT 1", (ev[0]["crawler_id"], ev[0]["ts"] - 120,
+                                                                   ev[0]["ts"] + 5, ev[0]["ts"]))
+            if d:
+                return d[0]["url"].split("#part-")[0]
+        return None
+
     def lookup(self, raw: str) -> dict:
         from .urls import normalize
-        url = normalize((raw or "").strip()[:2000])
-        if not url:
-            return {"status": "invalid", "message": "That does not look like a web address (it should start with https://)."}
+        raw = (raw or "").strip()[:2000]
+        if raw and "://" not in raw:
+            raw = "https://" + raw   # "ethereum.org/..." is how people often paste an address
+        url = normalize(raw)
+        if not url or "." not in url.split("/")[2]:
+            return {"status": "invalid", "message": "That does not look like a web address, for example https://ethereum.org/roadmap/verkle-trees/"}
         cands = _url_variants(url)
+        found = self._stored(cands)
+        if found is None:
+            moved = self._redirected(cands)
+            if moved:
+                found = self._stored([moved])
+                if found:
+                    found["redirected_from"] = url
+        if found is not None:
+            return found
+        return self._not_stored(url, cands)
+
+    def _stored(self, cands: list[str]) -> dict | None:
         cols = "id, url, domain, title, est_tokens, sha256, crawler_id, fetched_at"
         for table, status in (("documents", "kept"), ("rejected_documents", "removed")):
             for u in cands:
@@ -575,6 +621,9 @@ class VerifyLookup:
                                       **({"reason": d["reason"], "removed_at": d["rejected_at"]}
                                          if status == "removed" else {})})
                     return {"status": status, "url": u, "parts": parts}
+        return None
+
+    def _not_stored(self, url: str, cands: list[str]) -> dict:
         for u in cands:
             r = self.db.q("SELECT url, fetched_at FROM other_language_documents WHERE url=?", (u,))
             if r:

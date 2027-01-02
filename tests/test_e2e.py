@@ -118,7 +118,7 @@ def test_monitor_api(site, tmp_path):
     get = lambda p: op.open(base + p, timeout=10)
     try:
         st = json.load(get("/api/stats"))
-        assert st["docs_kept"] == 5 and st["dataset_tokens"] > 0 and len(st["models"]) == 4
+        assert st["docs_kept"] == 5 and st["dataset_tokens"] > 0 and len(st["models"]) == 5
         assert abs(sum(c["share"] for c in st["crawlers"]) - 1) < 0.01
         evs = json.load(get("/api/events?limit=5"))
         assert len(evs) == 5 and evs[0]["id"] < evs[-1]["id"]

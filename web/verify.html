@@ -47,8 +47,8 @@ section.part + section.part{border-top:1px solid var(--grey-1);margin-top:36px}
 .part > p{color:var(--grey-3);max-width:64ch;margin:8px 0 18px}
 
 form.look{display:flex;gap:8px}
-input[type=url],input[type=text],textarea{min-width:0;border:1px solid var(--grey-2);background:var(--black);color:var(--white);font:inherit;font-size:16px}
-input[type=url]{flex:1;height:50px;padding:0 18px;border-radius:999px}
+#url,textarea{min-width:0;border:1px solid var(--grey-2);background:var(--black);color:var(--white);font:inherit;font-size:16px}
+#url{flex:1;height:50px;padding:0 18px;border-radius:999px}
 input:focus,textarea:focus{outline:none;border-color:var(--white)}
 ::placeholder{color:var(--grey-3)}
 .btn{height:50px;padding:0 24px;border-radius:999px;border:0;background:var(--white);color:var(--black);font-weight:500;flex:none}
@@ -99,6 +99,13 @@ textarea{width:100%;min-height:76px;padding:12px 14px;border-radius:12px;resize:
 .verdict.bad{border:1px solid var(--white);color:var(--white)}
 #ver-out p{margin:10px 0 0}
 .sizes{margin:16px 0 0;font-size:15px;color:var(--grey-4);max-width:66ch}
+.hint .btn{margin-right:8px;vertical-align:middle}
+.hexbox{margin-top:8px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.hexbox .lbl{color:var(--grey-4)}
+.hexbox .btn.small{height:30px;padding:0 12px;font-size:13px}
+.hexfull{flex-basis:100%;margin:4px 0 0;padding:10px 12px;border:1px solid var(--grey-1);border-radius:10px;max-height:220px;overflow:auto;font-family:var(--mono);font-size:12px;line-height:1.5;color:var(--grey-4);white-space:pre-wrap;word-break:break-all}
+.chainline{font-size:13px;color:var(--grey-3);margin-top:6px}
+.chainline a{color:var(--grey-4)}
 .sizes b{color:var(--white);font-weight:500}
 
 footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:40px;border-top:1px solid var(--grey-1);color:var(--grey-3);font-size:15px}
@@ -108,7 +115,7 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
   .top .meta{gap:14px;font-size:14px}
   .head{padding:20px 0 4px}
   form.look{flex-direction:column}
-  input[type=url]{flex:none;width:100%}
+  #url{flex:none;width:100%}
   .btn{width:100%}
   .btn.small{width:auto}
   dl.kv{grid-template-columns:1fr;gap:2px}
@@ -143,10 +150,10 @@ footer{display:flex;flex-wrap:wrap;gap:12px 28px;padding:24px 0 48px;margin-top:
       <h2 id="p1-h">Proof of crawl</h2>
       <p>Paste the address of any web page. You'll see whether our crawlers kept it, which crawler read it and when, and the proof that its hash is in that day's root on X Layer.</p>
       <form class="look" id="look" autocomplete="off">
-        <input type="url" id="url" name="url" inputmode="url" placeholder="https://ethereum.org/en/developers/docs/" aria-label="Page address" required>
+        <input type="text" id="url" name="url" inputmode="url" autocapitalize="off" spellcheck="false" placeholder="https://ethereum.org/roadmap/verkle-trees/" aria-label="Page address" required>
         <button class="btn" id="go" type="submit">Check</button>
       </form>
-      <p class="hint">Or start from a crawler: every crawler's page lists what it kept lately, each with a Verify link. See the <a href="/#board-h">crawlers</a>.</p>
+      <p class="hint"><button class="btn small ghost" id="example" type="button">Try an example</button> A page kept on 31 Dec 2026, with its full proof on X Layer. Or start from a crawler: every crawler's page lists what it kept lately, each with a Verify link. See the <a href="/#board-h">crawlers</a>.</p>
       <div id="result" aria-live="polite"></div>
     </section>
 
@@ -224,6 +231,15 @@ const verifier = () => new ethers.Contract(CFG.verifier, [
   "function verifyMLDSA65(bytes publicKey, bytes signature, bytes32 message) view returns (bool)",
   "function contributionMessage(uint64 epoch, uint256 crawlerId, uint256 tokens, uint256 docs, bytes32 datasetRoot) view returns (bytes32)"], chain());
 const GAS = { gasLimit: 3_000_000 };   // the check itself costs ~9,000 gas, but 5 KB of input needs room
+const EXAMPLE = "https://ethereum.org/roadmap/verkle-trees/";   // kept on 31 Dec 2026 by slingoor (#7)
+
+// Every check below is a read-only call answered by an X Layer node, pinned to one block so it can be repeated.
+async function atBlock() { return await chain().getBlockNumber(); }
+function chainLine(what, addr, block) {
+  const p = el("div", "chainline");
+  p.append(`${what} `, addrLink(addr, short(addr)), ` at block ${fmt(block)}.`);
+  return p;
+}
 
 // ------------------------------------------------------------ part 1: proof of crawl
 
@@ -258,15 +274,17 @@ async function proveDay(part, box) {
     const ol = el("ol"); for (const s of day.proof.path) { const li = el("li", "mono", `${s.side === "right" ? "right" : "left"}: ${s.hash}`); ol.append(li); }
     det.append(ol, el("div", "mono", "Root from the proof: " + computed));
     try {
-      const onchain = (await distributor().epochs(day.epoch)).datasetRoot;
+      const block = await atBlock();
+      const onchain = (await distributor().epochs(day.epoch, { blockTag: block })).datasetRoot;
       if (onchain.toLowerCase() === computed.toLowerCase()) {
         m.set("ok", "In that day's root on X Layer");
         m.d.append("The page's hash leads to the dataset root that OKrawl posted for " + day.date + ". ",
-                   txLink(day.posted_tx, "Posting transaction"), " · ", addrLink(CFG.distributor, "RewardDistributor contract"));
+                   txLink(day.posted_tx, "Posting transaction"), ".");
       } else {
         m.set("bad", "Does not match the root on X Layer");
         m.d.append("Root on X Layer: ", el("span", "mono", onchain));
       }
+      m.d.append(chainLine("Root read from RewardDistributor", CFG.distributor, block));
     } catch (e) {
       m.set("", "Could not reach X Layer"); m.d.textContent = "The check runs from your browser. Try again in a moment.";
     }
@@ -295,13 +313,15 @@ async function proveDay(part, box) {
       btn.disabled = true; res.textContent = "Asking X Layer…";
       try {
         const v = verifier();
-        const onchain = (await distributor().epochs(day.epoch)).datasetRoot;
-        const msg = await v.contributionMessage(day.epoch, sg.crawler_id, sg.tokens, sg.docs, onchain);
+        const block = await atBlock();
+        const onchain = (await distributor().epochs(day.epoch, { blockTag: block })).datasetRoot;
+        const msg = await v.contributionMessage(day.epoch, sg.crawler_id, sg.tokens, sg.docs, onchain, { blockTag: block });
         const same = msg.toLowerCase() === sg.message.toLowerCase();
-        const ok = same && await v.verifyMLDSA65(sg.public_key, sg.signature, msg, GAS);
+        const ok = same && await v.verifyMLDSA65(sg.public_key, sg.signature, msg, { ...GAS, blockTag: block });
         s.set(ok ? "ok" : "bad", ok ? "Signature valid on X Layer" : "Signature not valid");
-        res.textContent = ok ? "X Layer's ML-DSA-65 checker says the signature is valid for this day's root." :
-          same ? "The checker says the signature is not valid." : "The signed message does not match this day's root.";
+        res.replaceChildren(ok ? "X Layer's ML-DSA-65 checker says the signature is valid for this day's root." :
+          same ? "The checker says the signature is not valid." : "The signed message does not match this day's root.",
+          chainLine("Read-only call to ContributionVerifier", CFG.verifier, block));
       } catch (e) { res.textContent = "Could not reach X Layer. Try again."; }
       btn.disabled = false;
     };
@@ -362,6 +382,7 @@ async function lookup(url) {
     head.append(el("span", "badge" + (yes ? " yes" : ""), label), el("span", "u", data.url));
     const body = el("div", "rbody");
     card.append(head, body);
+    if (data.redirected_from) body.append(el("p", "plain", "The address you entered redirects here, so this is the page our crawler kept."));
     if (data.status === "kept" || data.status === "removed") {
       if (data.parts.length > 1) body.append(el("p", "plain", `This page was long, so it was kept as ${data.parts.length} parts. Each has its own hash and proof.`));
       for (const p of data.parts) {
@@ -392,8 +413,26 @@ $("look").addEventListener("submit", (e) => {
   history.replaceState(null, "", "?url=" + encodeURIComponent(url));
   lookup(url);
 });
+$("example").onclick = () => { $("url").value = EXAMPLE; $("look").requestSubmit(); };
 const start = new URLSearchParams(location.search).get("url");
 if (start) { $("url").value = start; lookup(start); }
+
+// a long value shown short, with "Show full" and "Copy"
+function hexBox(label, bytes) {
+  const hex = ethers.hexlify(bytes);
+  const box = el("div", "hexbox");
+  const full = el("div", "hexfull", hex); full.hidden = true;
+  const show = el("button", "btn small ghost", "Show full"); show.type = "button";
+  show.onclick = () => { full.hidden = !full.hidden; show.textContent = full.hidden ? "Show full" : "Hide"; };
+  const copy = el("button", "btn small ghost", "Copy"); copy.type = "button";
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(hex); copy.textContent = "Copied"; }
+    catch { full.hidden = false; show.textContent = "Hide"; getSelection().selectAllChildren(full); copy.textContent = "Selected, press copy"; }
+    setTimeout(() => { copy.textContent = "Copy"; }, 2500);
+  };
+  box.append(el("span", "lbl", `${label}: ${fmt(bytes.length)} bytes (${short(hex)})`), show, copy, full);
+  return box;
+}
 
 // ------------------------------------------------------------ part 2: sign and verify yourself
 
@@ -407,7 +446,8 @@ $("keygen").onclick = async () => {
     keys = mldsa.keygen();
     signed = null;
     const o = $("key-out"); o.hidden = false;
-    o.textContent = `Key created. Public key: ${fmt(keys.publicKey.length)} bytes (${short(ethers.hexlify(keys.publicKey))}). Private key: ${fmt(keys.secretKey.length)} bytes, kept in this page only.`;
+    o.replaceChildren(`Key created. Private key: ${fmt(keys.secretKey.length)} bytes, kept in this page only and never shown.`,
+                      hexBox("Public key", keys.publicKey));
     $("keygen").textContent = "Create a new key";
     $("sign").disabled = false; $("verify").disabled = true;
     $("sig-out").hidden = true; $("ver-out").replaceChildren();
@@ -422,7 +462,7 @@ $("sign").onclick = () => {
   const h = hashMsg();
   signed = { sig: mldsa.sign(ethers.getBytes(h), keys.secretKey), text: $("msg").value };
   const o = $("sig-out"); o.hidden = false;
-  o.textContent = `Signed. Signature: ${fmt(signed.sig.length)} bytes (${short(ethers.hexlify(signed.sig))}).`;
+  o.replaceChildren("Signed.", hexBox("Signature", signed.sig));
   $("verify").disabled = false;
   $("ver-out").replaceChildren();
 };
@@ -432,12 +472,15 @@ $("verify").onclick = async () => {
   const out = $("ver-out"); out.replaceChildren(el("span", null, "Asking X Layer…"));
   $("verify").disabled = true;
   try {
-    const ok = await verifier().verifyMLDSA65(keys.publicKey, signed.sig, hashMsg(), GAS);
+    // the answer comes from X Layer: the browser does not check the signature itself
+    const block = await atBlock();
+    const ok = await verifier().verifyMLDSA65(keys.publicKey, signed.sig, hashMsg(), { ...GAS, blockTag: block });
     const changed = $("msg").value !== signed.text;
     out.replaceChildren(el("span", "verdict " + (ok ? "ok" : "bad"), ok ? "✓ Valid" : "✗ Invalid"),
       el("p", null, ok ? "X Layer checked the signature against your message. Now change one letter of the message and verify again."
                        : changed ? "The message is not the one you signed, so the signature no longer fits it. Change it back, or sign again."
-                                 : "The checker says the signature does not fit this key and message."));
+                                 : "The checker says the signature does not fit this key and message."),
+      chainLine("Answer from a read-only call to ContributionVerifier", CFG.verifier, block));
   } catch {
     out.replaceChildren(el("span", null, "Could not reach X Layer. Try again in a moment."));
   }
