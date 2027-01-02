@@ -755,3 +755,19 @@ def test_a_seed_is_read_even_on_a_site_past_its_limit(tmp_path):
     assert row["url"] == "https://big.com/our-docs"
     s.busy.clear()
     assert asyncio.run(s.lease(st, "cid")) is None        # its other pages still wait
+
+
+def test_a_page_counts_once_even_when_reread_after_an_edit(tmp_path):
+    import asyncio
+    store, pipe = _pipe(tmp_path)
+    a = ("OKrawl crawlers read the crypto web on X Layer. Each crawler's daily contribution is signed with ML-DSA-65 "
+         "and the dataset root is posted on chain. Validators, rollups, stablecoins and DeFi protocols are covered. ")
+    b = ("This page was rewritten. Bitcoin miners, Ethereum staking, zero-knowledge rollups and smart contract "
+         "audits are explained in plain words, with the token economics of crawler rewards paid in OKB. ")
+    first = asyncio.run(pipe.process(_html("<p>" + a * 6 + "</p>")("https://okrawl.fun/about"), "c1"))
+    again = asyncio.run(pipe.process(_html("<p>" + b * 6 + "</p>")("https://okrawl.fun/about"), "c2"))
+    assert first.outcome == "kept" and first.est_tokens > 0
+    assert again.outcome == "duplicate" and not again.est_tokens           # no second document, no second reward
+    assert store.query("SELECT COUNT(*) n FROM documents WHERE url='https://okrawl.fun/about'")[0]["n"] == 1
+    store.enqueue("https://okrawl.fun/x", "okrawl.fun", 0, 2.0, "seed"); store.finish("https://okrawl.fun/x", "done")
+    assert store.enqueue("https://okrawl.fun/x", "okrawl.fun", 0, 2.0, "seed") is False   # a read URL is not queued again

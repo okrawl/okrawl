@@ -112,6 +112,7 @@ https://openquantumsafe.org/
 https://okrawl.fun/ask
 https://okrawl.fun/verify
 https://okrawl.fun/bots.html
+https://okrawl.fun/about
 https://github.com/okrawl/okrawl
 https://github.com/okrawl/okrawl/blob/main/docs/crawler.md
 https://github.com/okrawl/okrawl/blob/main/contracts/README.md
