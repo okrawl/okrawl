@@ -1,9 +1,9 @@
 {
-  "name": "OKrawl-1",
+  "name": "OKrawl-1.1",
   "params": "42M",
   "next": "OKrawl-2",
-  "path": "models/okrawl-1-q4/",
-  "training_tokens": "100 million",
+  "path": "models/okrawl-1.1-q4/",
+  "training_tokens": "300 million",
   "download_mb": 25,
-  "card": "https://huggingface.co/okrawl/OKrawl-1"
+  "card": "https://huggingface.co/okrawl/OKrawl-1.1"
 }
